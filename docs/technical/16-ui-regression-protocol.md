@@ -196,7 +196,7 @@ shasum -a 256 build/main.js build/styles.css build/manifest.json
 数据库内容或密钥粘贴进仓库。
 
 ```text
-测试协议版本：docs/16-ui-regression-protocol.md
+测试协议版本：docs/technical/16-ui-regression-protocol.md
 场景编号：UI-TXN-02
 结果：通过 / 失败（issue）/ 阻塞（原因）/ 未测试
 测试日期：YYYY-MM-DD

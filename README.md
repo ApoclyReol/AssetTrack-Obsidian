@@ -82,7 +82,7 @@ If the community directory is unavailable, download only `main.js`, `manifest.js
 1. Open **Settings → Asset Track** and choose a dedicated folder inside the current vault.
 2. Create a new database in an empty folder, or load an existing one.
 3. After installation, open the editor in either of these ways:
-   - Click the <img src="docs/assets/landmark.svg" width="18" height="18" alt="Asset Track ribbon icon"> Asset Track icon in the ribbon.
+   - Click the <img src="docs/product/assets/landmark.svg" width="18" height="18" alt="Asset Track ribbon icon"> Asset Track icon in the ribbon.
    - Press `Cmd/Ctrl + P` to open the command palette, then run `Asset Track: Open editor`.
 4. Import this month’s bills, review the exceptions, update month-end assets, and save the month.
 
@@ -115,10 +115,7 @@ you explicitly choose a backup export destination or restoration file.
 
 ## Read more
 
-- [User guide](docs/02-user-guide.md)
-- [Product philosophy and design principles](docs/12-product-philosophy.md)
-- [Privacy and data trust model](docs/14-data-trust-model.md)
+- [Quick start and monthly workflow](docs/product/user-guide.md) (Chinese)
+- [Agent Skill for preparing and importing bills](docs/product/skills/asset-track-ledger/SKILL.md) (Chinese)
 
-Developer and maintainer documentation is indexed in the
-[documentation reading guide](docs/00-reading-guide.md). Release and build procedures are in
-the [release guide](docs/07-release.md).
+For design, development, and releases, see the [technical documentation](docs/technical/README.md).

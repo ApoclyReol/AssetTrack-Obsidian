@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asset Track · 分析预览</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --canvas: #1d2028; --surface: #242831; --inset: #20242d;
+    --line: #373c49; --text: #eaecf3; --muted: #abb1c2;
+    --accent: #c6afff; --accent-bg: #3c3057; --inflow: #ffaaa7; --outflow: #93d8b4;
+    font: 15px/1.55 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--text); }
+  [hidden] { display: none !important; }
+  button, select { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, summary:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .wrap { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
+  .appbar { border-bottom: 1px solid var(--line); }
+  .appbar .wrap, .heading, .panel-head, .footer-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .appbar .wrap { min-height: 65px; }
+  .brand { color: var(--accent); font-size: 19px; font-weight: 700; }
+  .appbar small, .muted, .context { color: var(--muted); }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -.035em; }
+  h2 { font-size: 18px; font-weight: 650; }
+  .context { margin-top: 4px; font-size: 13px; }
+  .switch { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--inset); width: fit-content; }
+  .switch button { background: transparent; border: 0; border-radius: 6px; padding: 6px 13px; color: var(--muted); white-space: nowrap; font-size: 13px; }
+  .switch button:hover, .switch [aria-pressed="true"] { color: var(--text); background: var(--accent-bg); }
+  .switch [aria-pressed="true"] { color: var(--accent); }
+  main { padding: 21px 0 22px; }
+  .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 16px 0 14px; }
+  .metric, .panel { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .metric { padding: 10px 14px; }
+  .metric span, .metric small { display: block; color: var(--muted); font-size: 12px; }
+  .metric strong { display: block; font-size: clamp(18px, 2.1vw, 24px); font-variant-numeric: tabular-nums; }
+  .growth { color: var(--inflow); }
+  .decline { color: var(--outflow); }
+  .panel { overflow: hidden; }
+  .panel-head { padding: 11px 14px; flex-wrap: wrap; }
+  .panel-head p { margin-top: 2px; font-size: 12px; }
+  .workspace { display: flex; flex-direction: column; flex: 1; min-height: 320px; }
+  @media (min-width: 791px) and (min-height: 705px) {
+    body { display: flex; flex-direction: column; height: 100dvh; }
+    main { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .appbar, .heading, .metrics, .workspace-tools { flex-shrink: 0; }
+  }
+  .workspace-tools { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }
+  .analysis-split { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); flex: 1; min-height: 0; border-top: 1px solid var(--line); }
+  .table-scroll, .visual-scroll { min-width: 0; overflow: auto; scrollbar-gutter: stable; }
+  .visual-scroll { border-left: 1px solid var(--line); padding: 12px 16px; }
+  .table-head, .change-row { display: grid; grid-template-columns: minmax(76px, 1.15fr) repeat(4, minmax(58px, 1fr)) 16px; gap: 6px; text-align: right; align-items: center; padding: 7px 10px; }
+  .table-head { position: sticky; top: 0; z-index: 1; background: var(--inset); }
+  .table-head button { text-align: inherit; padding: 2px 0; background: none; border: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .table-head button:hover, .table-head button[aria-pressed="true"] { color: var(--accent); }
+  .table-head button:first-child, .change-row span:first-child { text-align: left; }
+  .change-row { width: 100%; background: transparent; border: 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .change-row:hover, .change-row[aria-expanded="true"] { background: #2d303f; }
+  .change-row[aria-expanded="true"] .arrow { transform: rotate(90deg); }
+  .amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .arrow { color: var(--accent); justify-self: center; font-size: 17px; }
+  .breakdown { padding: 5px 12px; background: var(--inset); border-top: 1px solid var(--line); }
+  .project + .project { border-top: 1px solid var(--line); }
+  summary { cursor: pointer; padding: 8px 0; font-size: 13px; }
+  summary::marker { color: var(--accent); }
+  .project summary strong { float: right; }
+  .project summary small { margin-left: 7px; color: var(--muted); }
+  .entries { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 12px; }
+  .entries th, .entries td { text-align: left; padding: 5px 6px; border-top: 1px solid var(--line); }
+  .entries th { color: var(--muted); font-weight: 500; }
+  .entries td:last-child, .entries th:last-child { text-align: right; }
+  select { background: var(--inset); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  .period-options, .legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .legend { padding: 0 14px; font-size: 12px; color: var(--muted); }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+  .income-color { background: #d8898a; }
+  .expense-color { background: #7bbba1; }
+  .savings-color { background: #a588ed; }
+  .chart-box { flex: 1; min-height: 0; padding: 12px 16px 16px; display: flex; flex-direction: column; }
+  .chart { display: grid; align-items: end; flex: 1; min-height: 145px; gap: 5px; }
+  .bar-group { min-width: 0; text-align: center; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .bar-pair { display: flex; align-items: end; justify-content: center; gap: 4px; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%); }
+  .bar { width: 29%; max-width: 27px; border-radius: 4px 4px 0 0; }
+  .axis { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .donut { width: min(104px, 50%); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; margin: 2px auto 9px; }
+  .donut::after { content: ''; width: 63%; aspect-ratio: 1; border-radius: 50%; background: var(--surface); }
+  .pie-legend, .differences { display: grid; gap: 5px; font-size: 12px; }
+  .pie-legend div { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 5px; }
+  .visual-note { margin-bottom: 7px; font-size: 12px; color: var(--muted); }
+  .diff-row { display: grid; grid-template-columns: minmax(48px, 1fr) minmax(58px, 1.8fr) auto; gap: 5px; align-items: center; }
+  .diff-track { display: grid; grid-template-columns: 1fr 1fr; align-items: center; height: 11px; background: var(--inset); border-radius: 2px; }
+  .diff-track span { height: 7px; border-radius: 2px; }
+  .diff-track .negative { justify-self: end; background: #7bbba1; }
+  .diff-track .positive { background: #d8898a; }
+  @media (max-width: 790px), (max-height: 704px) {
+    .workspace { height: 390px; }
+  }
+  @media (max-width: 790px) {
+    .wrap { width: calc(100% - 24px); }
+    .analysis-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(105px, 1fr) minmax(105px, 1fr); }
+    .visual-scroll { border-left: 0; border-top: 1px solid var(--line); }
+  }
+  @media (max-width: 520px) {
+    .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .heading { align-items: flex-start; }
+    .table-head, .change-row { grid-template-columns: minmax(52px, 1fr) repeat(4, minmax(44px, 1fr)) 12px; gap: 4px; padding-inline: 6px; font-size: 11px; }
+    .table-head button { font-size: 10px; }
+    .axis { font-size: 8px; }
+  }
+</style>
+</head>
+<body>
+<header class="appbar"><div class="wrap"><span class="brand">Asset Track</span><small>分析预览 · 示例数据</small></div></header>
+<main class="wrap">
+  <div class="heading">
+    <div><h1 id="page-title">2026 年 11 月</h1><p class="context" id="page-context">月度分析</p></div>
+    <div class="switch" id="mode" role="group" aria-label="分析周期">
+      <button type="button" data-value="month" aria-pressed="true">月度</button>
+      <button type="button" data-value="year" aria-pressed="false">年度</button>
+    </div>
+  </div>
+  <div class="metrics" id="metrics"></div>
+  <div class="workspace-tools" id="annual-tools" hidden>
+    <div class="switch" id="annual-view" role="group" aria-label="年度分析内容">
+      <button type="button" data-value="spending" aria-pressed="true">消费分析</button>
+      <button type="button" data-value="flow" aria-pressed="false">收支趋势</button>
+      <button type="button" data-value="savings" aria-pressed="false">储蓄率</button>
+    </div>
+    <select id="year-select" aria-label="选择年份"><option>2026</option><option>2025</option></select>
+  </div>
+  <section class="panel workspace" id="spending" aria-labelledby="changes-title">
+    <div class="panel-head">
+      <div><h2 id="changes-title">消费分析</h2><p class="muted" id="change-note"></p></div>
+      <div class="switch" id="dimension" role="group" aria-label="消费维度">
+        <button type="button" data-value="category" aria-pressed="true">分类</button>
+        <button type="button" data-value="attribute" aria-pressed="false">属性</button>
+        <button type="button" data-value="tag" aria-pressed="false">标签</button>
+      </div>
+    </div>
+    <div class="analysis-split">
+      <div class="table-scroll" aria-label="消费明细">
+        <div class="table-head" id="sort" role="group" aria-label="表格排序"></div>
+        <div id="changes"></div>
+      </div>
+      <div class="visual-scroll">
+        <div class="switch" id="visual-mode" role="group" aria-label="消费图表">
+          <button type="button" data-value="pie" aria-pressed="true">占比</button>
+          <button type="button" data-value="difference" aria-pressed="false">差异</button>
+        </div>
+        <div id="visual"></div>
+      </div>
+    </div>
+  </section>
+  <section class="panel workspace" id="trend-panel" hidden>
+    <div class="panel-head">
+      <div><h2 id="trend-title">收支趋势</h2><p class="muted" id="trend-note"></p></div>
+      <div class="switch" id="range" role="group" aria-label="趋势范围">
+        <button type="button" data-value="selected" aria-pressed="true">所选年</button>
+        <button type="button" data-value="rolling" aria-pressed="false">近 12 个有数据月</button>
+        <button type="button" data-value="all" aria-pressed="false">全历史</button>
+      </div>
+    </div>
+    <div class="legend" id="trend-legend"></div>
+    <div class="chart-box"><div class="chart" id="trend"></div></div>
+  </section>
+</main>
+<script>
+  const get = id => document.getElementById(id);
+  const yuan = value => '¥' + value.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  const signed = value => (value < 0 ? '−' : value > 0 ? '+' : '') + yuan(Math.abs(value));
+
+  // Each project's amount comes from the same entries shown when expanded.
+  const transactions = [
+    ['2026-11-03', '餐饮改善', '聚餐', '周末聚餐', '街角餐厅', 288, '可选', '聚会'],
+    ['2026-11-14', '餐饮改善', '聚餐', '晚餐套餐', '山野小馆', 436, '可选', '聚会'],
+    ['2026-11-21', '餐饮改善', '咖啡', '咖啡与简餐', '午后咖啡', 156, '可选', ''],
+    ['2026-11-08', '旅行住宿', '短途旅行', '两晚住宿', '山间旅店', 480, '可选', '旅行'],
+    ['2026-11-09', '旅行住宿', '短途旅行', '民宿房费', '庭院民宿', 340, '可选', '旅行'],
+    ['2026-11-11', '交通通勤', '地铁', '通勤卡扣款', '城市轨道交通', 140, '必要', ''],
+    ['2026-11-18', '交通通勤', '打车', '网约车车费', '城市出行', 80, '必要', ''],
+    ['2026-11-15', '日常生活', '生活用品', '纸品和洗护', '邻里超市', 410, '必要', ''],
+    ['2026-11-01', '居住', '房租', '十一月房租', '住房租赁', 2870, '必要', ''],
+    ['2026-10-12', '餐饮改善', '聚餐', '朋友聚餐', '街角餐厅', 500, '可选', '聚会'],
+    ['2026-10-03', '旅行住宿', '短途旅行', '假日住宿', '山间旅店', 1400, '可选', '旅行'],
+    ['2026-10-16', '交通通勤', '打车', '网约车车费', '城市出行', 350, '必要', ''],
+    ['2026-10-17', '日常生活', '生活用品', '家居用品', '邻里超市', 480, '必要', ''],
+    ['2026-10-01', '居住', '房租', '十月房租', '住房租赁', 2870, '必要', '']
+  ];
+  const sum = rows => rows.reduce((total, row) => total + row[5], 0);
+  const november = transactions.filter(row => row[0].startsWith('2026-11'));
+  const october = transactions.filter(row => row[0].startsWith('2026-10'));
+  const makeYear = (year, income, expense) => income.map((value, index) => ({
+    date: `${year}-${String(index + 1).padStart(2, '0')}`, income: value, expense: expense[index]
+  }));
+  const history = [
+    ...makeYear('2024', [8100, 7800, 9700, 8900, 8700, 9100, 8900, 9300, 9000, 9500, 9700, 10500],
+      [4300, 4200, 4610, 4200, 3890, 4720, 4410, 4730, 4110, 4410, 4640, 5190]),
+    ...makeYear('2025', [8900, 11100, 9400, 9800, 9900, 10200, 10500, 10600, 10400, 10500, 10900, 12000],
+      [4750, 4780, 5010, 4680, 4120, 5100, 4940, 5330, 4260, 4900, 5130, 5700]),
+    ...makeYear('2026', [10800, 11000, 11600, 11900, 11800, 12200, 11900, 12100, 12000, 12500, 12800],
+      [5400, 4300, 5690, 4670, 6050, 4890, 5130, 6500, 4950, sum(october), sum(november)])
+  ];
+  const templates = [
+    ['居住', '房租', '房租', '住房租赁', 55, '必要', ''],
+    ['餐饮改善', '聚餐', '朋友聚餐', '街角餐厅', 13, '可选', '聚会'],
+    ['旅行住宿', '短途旅行', '住宿费', '山间旅店', 14, '可选', '旅行'],
+    ['交通通勤', '地铁', '通勤卡扣款', '城市轨道交通', 7, '必要', ''],
+    ['日常生活', '生活用品', '生活用品', '邻里超市', 11, '必要', '']
+  ];
+  const ledger = history.flatMap(period => {
+    if (period.date === '2026-11') return november;
+    if (period.date === '2026-10') return october;
+    let remaining = period.expense;
+    return templates.map(([category, project, item, party, weight, attribute, tag], index) => {
+      const amount = index === templates.length - 1 ? remaining : Math.round(period.expense * weight / 100);
+      remaining -= amount;
+      return [period.date + '-10', category, project, item, party, amount, attribute, tag];
+    });
+  });
+
+  const state = { mode: 'month', annualView: 'spending', dimension: 'category', visual: 'pie',
+    sort: 'delta', direction: -1, range: 'selected' };
+  const dimensions = { category: [1, '分类'], attribute: [6, '属性'], tag: [7, '标签'] };
+  const colors = ['#aa8aed', '#7bbba1', '#d8898a', '#d6ae78', '#83ace6'];
+  const compareText = (a, b) => a.localeCompare(b, 'zh-CN');
+  const totals = rows => rows.reduce((result, row) => ({
+    income: result.income + row.income, expense: result.expense + row.expense
+  }), { income: 0, expense: 0 });
+  const savingsRate = ({ income, expense }) => (income - expense) / income * 100;
+
+  function switchGroup(id, callback) {
+    get(id).addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      for (const option of get(id).querySelectorAll('button')) {
+        option.setAttribute('aria-pressed', String(option === button));
+      }
+      callback(button.dataset.value);
+    });
+  }
+
+  function renderMetrics(selected, year) {
+    const { income, expense } = totals(selected);
+    const end = selected.at(-1).date;
+    const annual = state.mode === 'year';
+    const assets = year === '2025'
+      ? { net: 42160, cash: 12160, market: 30000, principal: 28800, gain: 220, change: 1460 }
+      : { net: 68540, cash: 18540, market: 50000, principal: 47800, gain: 320, change: 1840 };
+    const items = [
+      [annual ? '年度收入' : '收入', yuan(income), 'growth'],
+      [annual ? '年度净支出' : '净支出', yuan(expense), 'decline'],
+      ['储蓄率', savingsRate({ income, expense }).toFixed(1) + '%', '', '储蓄 ' + yuan(income - expense)],
+      [annual ? '期末市场净资产' : '市场净资产', yuan(assets.net), '',
+        annual ? end + ' 月末 · 现金 ' + yuan(assets.cash) : '现金 ' + yuan(assets.cash) + ' · 较上月 ' + signed(assets.change)],
+      ['理财市值', yuan(assets.market), '', '本金 ' + yuan(assets.principal) + ' · ' + (annual ? '期末月收益 ' : '组合月收益 ') + signed(assets.gain)],
+      annual ? ['固定资产', year === '2025' ? '新增 2 项' : '新增 3 项', '', year === '2025' ? '无处置 · 购入 ¥3,800' : '处置 1 项 · 购入 ¥4,200']
+        : ['对账状态', '已平账', '', '差额 ¥0']
+    ];
+    get('metrics').innerHTML = items.map(([label, value, tone = '', note = '']) =>
+      `<div class="metric"><span>${label}</span><strong class="${tone}">${value}</strong>${note ? `<small>${note}</small>` : ''}</div>`).join('');
+  }
+
+  function comparison(year, selected) {
+    if (state.mode === 'month') return { current: november, previous: october, caption: '2026 年 11 月对比 10 月' };
+    const end = selected.at(-1).date.slice(5);
+    const prior = String(Number(year) - 1);
+    const within = (row, candidate) => row[0].startsWith(candidate) && row[0].slice(5, 7) <= end;
+    return { current: ledger.filter(row => within(row, year)), previous: ledger.filter(row => within(row, prior)),
+      caption: `${year} 年 1–${Number(end)} 月对比 ${prior} 年同期` };
+  }
+
+  function renderVisual(rows) {
+    if (state.visual === 'difference') {
+      const limit = Math.max(1, ...rows.map(row => Math.abs(row.delta)));
+      get('visual').innerHTML = `<p class="visual-note">净支出差额</p><div class="differences">${rows.map(row => {
+        const width = Math.abs(row.delta) / limit * 100;
+        return `<div class="diff-row"><span>${row.name}</span><div class="diff-track" aria-hidden="true">
+          <span class="negative" style="width:${row.delta < 0 ? width : 0}%"></span>
+          <span class="positive" style="width:${row.delta > 0 ? width : 0}%"></span>
+          </div><span class="amount ${row.delta > 0 ? 'growth' : row.delta < 0 ? 'decline' : 'muted'}">${signed(row.delta)}</span></div>`;
+      }).join('')}</div>`;
+      return;
+    }
+    let offset = 0;
+    const segments = rows.filter(row => row.share > 0).map(row => {
+      const start = offset;
+      offset += row.share;
+      return `${row.color} ${start}% ${offset}%`;
+    });
+    const note = state.dimension === 'tag' ? '占比按标签金额合计计算，标签可重叠。' : '占比按当前视图的金额合计计算。';
+    get('visual').innerHTML = `<p class="visual-note">${note}</p><div class="donut" aria-hidden="true"
+      style="background:conic-gradient(${[...segments, 'var(--line) ' + Math.min(offset, 100) + '% 100%'].join(',')})"></div>
+      <div class="pie-legend">${rows.map(row => `<div><i class="swatch" style="background:${row.color}"></i>
+      <span>${row.name}</span><span class="amount">${row.share.toFixed(1)}%</span></div>`).join('')}</div>`;
+  }
+
+  function renderSpending(year, selected) {
+    const { current, previous, caption } = comparison(year, selected);
+    const [index, heading] = dimensions[state.dimension];
+    const annual = state.mode === 'year';
+    get('change-note').textContent = caption + ' · 点击一行查看项目与流水';
+    const names = [...new Set([...current, ...previous].map(row => row[index]).filter(Boolean))].sort(compareText);
+    const total = sum(current.filter(row => row[index]));
+    const rows = names.map((name, position) => {
+      const entries = current.filter(row => row[index] === name);
+      const now = sum(entries);
+      const prior = sum(previous.filter(row => row[index] === name));
+      return { name, entries, now, prior, delta: now - prior, share: total ? now / total * 100 : 0,
+        color: colors[position % colors.length] };
+    });
+    rows.sort((a, b) => {
+      if (state.sort === 'name') return compareText(a.name, b.name) * state.direction;
+      const left = state.sort === 'delta' ? Math.abs(a.delta) : a[state.sort];
+      const right = state.sort === 'delta' ? Math.abs(b.delta) : b[state.sort];
+      return (left - right) * state.direction || compareText(a.name, b.name);
+    });
+    const fields = [['name', heading], ['now', annual ? '本年' : '本月'], ['prior', annual ? '上年同期' : '上月'], ['delta', '变动幅度'], ['share', '占比']];
+    get('sort').innerHTML = fields.map(([key, label]) =>
+      `<button type="button" data-sort="${key}" title="${key === 'delta' ? '按差额绝对值排序' : '按' + label + '排序'}"
+        aria-pressed="${state.sort === key}">${label}${state.sort === key ? (state.direction > 0 ? ' ↑' : ' ↓') : ''}</button>`).join('') + '<span></span>';
+    get('changes').innerHTML = rows.map(({ name, entries, now, prior, delta, share }, order) => {
+      const projects = [...new Set(entries.map(row => row[2]))];
+      return `<button type="button" class="change-row" aria-expanded="false" aria-controls="detail-${order}">
+        <span>${name}</span><span class="amount">${yuan(now)}</span><span class="amount">${yuan(prior)}</span>
+        <span class="amount ${delta > 0 ? 'growth' : delta < 0 ? 'decline' : 'muted'}">${signed(delta)}</span>
+        <span class="amount">${share.toFixed(1)}%</span><span class="arrow" aria-hidden="true">›</span>
+        </button><div class="breakdown" id="detail-${order}" hidden>${projects.map(project => {
+          const entriesForProject = entries.filter(row => row[2] === project);
+          return `<details class="project"><summary>${project}<small>${entriesForProject.length} 笔</small><strong>${yuan(sum(entriesForProject))}</strong></summary>
+            <table class="entries"><thead><tr><th>日期</th><th>原商品</th><th>交易对手</th><th>金额</th></tr></thead><tbody>
+            ${entriesForProject.map(row => `<tr><td>${row[0].slice(5)}</td><td>${row[3]}</td><td>${row[4]}</td><td class="amount">${yuan(row[5])}</td></tr>`).join('')}
+            </tbody></table></details>`;
+        }).join('') || '<p class="visual-note">当前期间无相关流水。</p>'}</div>`;
+    }).join('');
+    renderVisual(rows);
+  }
+
+  function renderTrend(selected) {
+    const savings = state.annualView === 'savings';
+    const all = state.range === 'all';
+    const end = selected.at(-1).date;
+    let rows = selected;
+    if (state.range === 'rolling') rows = history.filter(row => row.date <= end).slice(-12);
+    if (all) {
+      const quarters = new Map();
+      for (const row of history) {
+        const date = row.date.slice(0, 4) + ' Q' + Math.ceil(Number(row.date.slice(5)) / 3);
+        const total = quarters.get(date) ?? { date, income: 0, expense: 0 };
+        total.income += row.income;
+        total.expense += row.expense;
+        quarters.set(date, total);
+      }
+      rows = [...quarters.values()];
+    }
+    get('trend-title').textContent = savings ? '储蓄率趋势' : '收支趋势';
+    get('trend-note').textContent = all ? `${history[0].date} 至 ${history.at(-1).date} · 按季度汇总，末季仅含有数据月份`
+      : `${rows[0].date} 至 ${rows.at(-1).date} · 按月显示`;
+    get('trend-legend').innerHTML = savings ? '<span><i class="swatch savings-color"></i>储蓄率</span>'
+      : '<span><i class="swatch income-color"></i>收入</span><span><i class="swatch expense-color"></i>净支出</span>';
+    const limit = savings ? 100 : Math.max(...rows.map(row => Math.max(row.income, row.expense))) * 1.1;
+    get('trend').style.gridTemplateColumns = `repeat(${rows.length}, minmax(0, 1fr))`;
+    get('trend').innerHTML = rows.map(row => {
+      const tick = all ? row.date.slice(2) : row.date.slice(5) + '月';
+      const rate = savingsRate(row);
+      const label = savings ? `${row.date} · 储蓄率 ${rate.toFixed(1)}%`
+        : `${row.date} · 收入 ${yuan(row.income)} · 净支出 ${yuan(row.expense)}`;
+      const bars = savings ? `<div class="bar savings-color" style="height:${rate}%"></div>`
+        : `<div class="bar income-color" style="height:${row.income / limit * 100}%"></div>
+          <div class="bar expense-color" style="height:${row.expense / limit * 100}%"></div>`;
+      return `<div class="bar-group" title="${label}"><div class="bar-pair" role="img" aria-label="${label}">${bars}</div><span class="axis">${tick}</span></div>`;
+    }).join('');
+  }
+
+  function render() {
+    const year = get('year-select').value;
+    const annual = state.mode === 'year';
+    const selected = annual ? history.filter(row => row.date.startsWith(year)) : [history.at(-1)];
+    get('annual-tools').hidden = !annual;
+    get('page-title').textContent = annual ? year + ' 年度总览' : '2026 年 11 月';
+    get('page-context').textContent = annual ? `${selected[0].date} 至 ${selected.at(-1).date} · ${selected.length} 个有数据月` : '月度分析';
+    renderMetrics(selected, annual ? year : '2026');
+    const trends = annual && state.annualView !== 'spending';
+    get('spending').hidden = trends;
+    get('trend-panel').hidden = !trends;
+    if (trends) renderTrend(selected);
+    else renderSpending(year, selected);
+  }
+
+  get('sort').addEventListener('click', event => {
+    const button = event.target.closest('[data-sort]');
+    if (!button) return;
+    const key = button.dataset.sort;
+    state.direction = state.sort === key ? -state.direction : key === 'name' ? 1 : -1;
+    state.sort = key;
+    render();
+    get('sort').querySelector(`[data-sort="${key}"]`).focus({ preventScroll: true });
+  });
+  get('changes').addEventListener('click', event => {
+    const button = event.target.closest('.change-row');
+    if (!button) return;
+    const open = button.getAttribute('aria-expanded') === 'true';
+    button.setAttribute('aria-expanded', String(!open));
+    get(button.getAttribute('aria-controls')).hidden = open;
+  });
+  switchGroup('mode', value => { state.mode = value; render(); });
+  switchGroup('annual-view', value => { state.annualView = value; render(); });
+  switchGroup('range', value => { state.range = value; render(); });
+  switchGroup('dimension', value => { state.dimension = value; render(); });
+  switchGroup('visual-mode', value => { state.visual = value; render(); });
+  get('year-select').addEventListener('change', render);
+  render();
+</script>
+</body>
+</html>

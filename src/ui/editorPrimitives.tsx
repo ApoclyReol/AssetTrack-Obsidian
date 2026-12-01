@@ -289,11 +289,11 @@ export function NumberField({
   );
 }
 
-export function Status({ state }: { state: OperationState }) {
+export function Status({ state, inline = false }: { state: OperationState; inline?: boolean }) {
   if (state.kind === "idle" && !state.message) return null;
   return (
     <div
-      className={`asset-track-status is-${state.kind}`}
+      className={`asset-track-status is-${state.kind}${inline ? " asset-track-status-inline" : ""}`}
       role={state.kind === "error" ? "alert" : "status"}
       aria-live={state.kind === "error" ? "assertive" : "polite"}
       aria-atomic="true"

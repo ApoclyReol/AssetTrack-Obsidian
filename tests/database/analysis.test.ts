@@ -3,23 +3,41 @@ import { CURRENT_SCHEMA_VERSION, categoryKey } from "../../src/database/schema";
 import { fixture } from "./databaseTestFixtures";
 
 describe("database read windows", () => {
-  it("lists each income transaction in the monthly income panel without investment withdrawals", async () => {
+  it("compares income categories separately from expenses and investment withdrawals", async () => {
     const { repository } = fixture();
     const incomeKey = categoryKey("工资收入");
+    const investment = [{ account_key: "investment-default", principal: 0, market_value: 0, cash_balance: 0 }];
+    for (const [month, amount] of [["2025-03", 800], ["2025-04", 600], ["2026-02", 900]] as const) {
+      await repository.saveMonth(month, 0, [{ account_key: "cash-default", balance: amount }], investment,
+        [{ transaction_date: `${month}-01`, type: "收入", category_key: incomeKey, category: "工资收入", product: "工资", amount }], []);
+    }
     await repository.saveMonth("2026-03", 0,
       [{ account_key: "cash-default", balance: 1200 }],
-      [{ account_key: "investment-default", principal: 0, market_value: 0, cash_balance: 0 }],
+      investment,
       [
         { transaction_date: "2026-03-05", type: "收入", category_key: incomeKey,
           category: "工资收入", counterparty: "公司", product: "工资", amount: 1000 },
         { transaction_date: "2026-03-10", type: "收入", category_key: incomeKey,
           category: "工资收入", counterparty: "公司", product: "补发", amount: 200 },
+        { transaction_date: "2026-03-09", type: "收入", category: "", product: "补贴", amount: 20 },
+        { transaction_date: "2026-03-08", type: "支出", category: "", product: "餐费", amount: 30 },
         { transaction_date: "2026-03-11", type: "提现", account_key: "investment-default",
           category: "", product: "", amount: 50 }
       ], []);
     const overview = repository.monthOverview("2026-03");
     expect(overview.income_transactions?.map((row) => [row.product, row.category, row.amount]))
-      .toEqual([["补发", "工资收入", 200], ["工资", "工资收入", 1000]]);
+      .toEqual([["补发", "工资收入", 200], ["补贴", "", 20], ["工资", "工资收入", 1000]]);
+    expect(overview.income_comparison).toEqual({
+      current: [{ key: "工资收入", label: "工资收入", amount: 1200 }, { key: "", label: "", amount: 20 }],
+      previous: [{ key: "工资收入", label: "工资收入", amount: 900 }],
+      previousMonths: ["2026-02"]
+    });
+    expect(overview.spending_comparison?.current.category).toEqual([{ key: "", label: "", amount: 30 }]);
+    expect(repository.annual("2026").income_comparison).toEqual({
+      current: [{ key: "工资收入", label: "工资收入", amount: 2100 }, { key: "", label: "", amount: 20 }],
+      previous: [{ key: "工资收入", label: "工资收入", amount: 800 }],
+      previousMonths: ["2025-03"]
+    });
   });
 
   it("applies runtime analysis settings without reopening the repository", async () => {
@@ -227,6 +245,14 @@ describe("analysis repository", () => {
         sort_order: taxonomy.tags.length
       }]
     );
+    const cash = [{ account_key: "cash-default", balance: 825 }];
+    const investment = [{ account_key: "investment-default", principal: 0, market_value: 0, cash_balance: 0 }];
+    for (const [month, amount] of [["2025-01", 25], ["2025-12", 15]] as const) {
+      await repository.saveMonth(month, 0, cash, investment, [{
+        transaction_date: `${month}-01`, type: "支出", category_key: category,
+        category: "餐饮基础", product: "旅途餐饮", amount, tag_keys: ["tag-travel"]
+      }], []);
+    }
     await repository.saveMonth(
       "2026-01",
       0,
@@ -273,7 +299,21 @@ describe("analysis repository", () => {
     expect(monthly.attribute_summary).toEqual(expect.arrayContaining([
       expect.objectContaining({ attribute: "必要", amount: 150 })
     ]));
+    expect(monthly.spending_comparison?.current.tag).toContainEqual({ key: "tag-travel", label: "旅行", amount: 150 });
+    expect(monthly.spending_comparison).toMatchObject({
+      previous: { tag: [{ key: "tag-travel", label: "旅行", amount: 15 }] },
+      previousMonths: ["2025-12"]
+    });
     const annual = repository.annual("2026");
+    expect(annual.spending_comparison).toMatchObject({
+      previous: { tag: [{ key: "tag-travel", label: "旅行", amount: 25 }] },
+      previousMonths: ["2025-01"]
+    });
+    expect(annual.quarterly_trend).toEqual([
+      { period: "2025 Q1", total_income: 0, total_expense: 25, savings_rate: null },
+      { period: "2025 Q4", total_income: 0, total_expense: 15, savings_rate: null },
+      { period: "2026 Q1", total_income: 1000, total_expense: 150, savings_rate: 85 }
+    ]);
     expect(annual.metrics.total_expense).toBe(150);
     expect(annual.cost_audit.tags).toEqual(expect.arrayContaining([
       expect.objectContaining({ tag: "旅行", total: 150, trend: [{ month: "2026-01", amount: 150 }] }),

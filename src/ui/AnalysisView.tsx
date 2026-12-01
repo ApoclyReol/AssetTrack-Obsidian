@@ -19,7 +19,8 @@ export function AnalysisView({
   annualState,
   monthlyState,
   reconciliationTolerance,
-  onOpenTransactions
+  onOpenTransactions,
+  onOpenFixedAssets
 }: {
   app: App;
   api: EditorShellPort;
@@ -29,12 +30,13 @@ export function AnalysisView({
   annualState: LoadState<AnnualOverview>;
   monthlyState: LoadState<MonthOverview>;
   reconciliationTolerance: number;
+  onOpenFixedAssets?: (month: string) => void;
   onOpenTransactions?: (drilldown?: TransactionAnalysisDrilldown) => void;
 }) {
   return (
-    <main className="asset-track-analysis">
+    <main className="asset-track-analysis asset-track-fit-page">
       {mode === "annual" && (
-        <AnnualAnalysis state={annualState} year={year} onOpenTransactions={(drilldown) => {
+        <AnnualAnalysis state={annualState} year={year} onOpenFixedAssets={onOpenFixedAssets} onOpenTransactions={(drilldown) => {
           if (!drilldown || annualState.kind !== "ready") return;
           const targetMonth = drilldown.months?.at(-1) ?? annualState.data.months.at(-1);
           if (targetMonth) new AnalysisTransactionsModal(app, api, targetMonth, drilldown).open();

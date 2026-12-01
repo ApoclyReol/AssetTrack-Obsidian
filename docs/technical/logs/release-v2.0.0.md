@@ -84,7 +84,7 @@ v2.0.0 将流水标签和分类属性从分类旧字段中拆出，升级到 sch
 - `04-architecture.md` 保留运行链、生命周期和事务边界；`11-rule-center-architecture.md` 保留导入/规则
   契约与查询窗口，二者目前有少量交叉但职责不同，暂不物理合并以避免开发入口丢失。
 - `12-product-philosophy.md`、`13-experience-design.md` 和 `14-data-trust-model.md` 是决策/治理来源，
-  不与实现说明合并。旧审计和临时计划留在 `docs/temporary/`，不作为当前行为事实。
+  不与实现说明合并。旧审计和临时计划留在 `docs/technical/temporary/`，不作为当前行为事实。
 
 ### schema 冗余字段结论
 

@@ -824,6 +824,7 @@ export class DatabaseManager {
       timeout: 5000
     });
     try {
+      registerSchemaFunctions(snapshot);
       const version = Number(
         (snapshot.prepare("PRAGMA user_version").get() as { user_version: number })
           .user_version
@@ -833,27 +834,13 @@ export class DatabaseManager {
           integrity_check: string;
         }).integrity_check
       );
-      const preservedTables = [
-        "category_definitions",
-        "account_definitions",
-        "transactions",
-        "cash_account_balances",
-        "investment_account_balances",
-        "fixed_assets",
-        "debt_manager",
-        "month_status",
-        "auto_rules",
-        "operation_logs"
-      ];
       const sourceTables = new Set(tableNames(db));
       const backupTables = new Set(tableNames(snapshot));
-      const countMismatch = preservedTables.find((table) => {
-        const sourceCount = sourceTables.has(table)
-          ? Number((db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count)
-          : 0;
-        const backupCount = backupTables.has(table)
-          ? Number((snapshot.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count)
-          : 0;
+      const countMismatch = [...new Set([...sourceTables, ...backupTables])].find((table) => {
+        if (sourceTables.has(table) !== backupTables.has(table)) return true;
+        const identifier = '"' + table.replaceAll('"', '""') + '"';
+        const sourceCount = Number((db.prepare(`SELECT COUNT(*) AS count FROM ${identifier}`).get() as { count: number }).count);
+        const backupCount = Number((snapshot.prepare(`SELECT COUNT(*) AS count FROM ${identifier}`).get() as { count: number }).count);
         return sourceCount !== backupCount;
       });
       if (version !== sourceVersion || integrity !== "ok" || countMismatch) {

@@ -70,7 +70,7 @@ Asset Track 是一款面向月度结算的本地私有个人财务工具。它�
 2. 打开“设置 → Asset Track”，在当前 Vault 内选择一个专用数据目录。
 3. 空目录选择“创建新数据库”，已有数据库则选择“载入数据库”。
 4. 安装后，可以通过以下任一方式打开编辑器：
-   - 点击功能区中的 <img src="docs/assets/landmark.svg" width="18" height="18" alt="Asset Track 功能区图标"> Asset Track 图标。
+   - 点击功能区中的 <img src="docs/product/assets/landmark.svg" width="18" height="18" alt="Asset Track 功能区图标"> Asset Track 图标。
    - 按 `Cmd/Ctrl + P` 打开命令面板，搜索并运行 `Asset Track: 打开编辑器`。
 5. 导入本月账单，处理异常，补充月末资产，然后保存本月。
 
@@ -104,9 +104,7 @@ Vault 或系统文件。常规数据库始终位于你在当前 Vault 内选择�
 
 ## 继续阅读
 
-- [用户指南](docs/02-user-guide.md)
-- [产品理念与设计原则](docs/12-product-philosophy.md)
-- [隐私与数据可信性模型](docs/14-data-trust-model.md)
+- [新手手册](docs/product/user-guide.md)
+- [Agent 账单整理与入账 Skill](docs/product/skills/asset-track-ledger/SKILL.md)
 
-开发与维护文档请从[文档阅读指南](docs/00-reading-guide.md)进入；构建和发布流程见
-[构建与发行](docs/07-release.md)。
+设计、开发和发布资料见[技术文档](docs/technical/README.md)。

@@ -5,6 +5,9 @@ import type {
   MonthOverview
 } from "../types/month";
 import type {
+  AnalysisTrendRow,
+  IncomeComparison,
+  SpendingComparison,
   AnnualCostAudit,
   AnnualOverview,
   MonthlyCalculation,
@@ -168,6 +171,66 @@ export class AnalysisReadModel {
         }))
         .sort((left, right) => Math.abs(right.amount) - Math.abs(left.amount))
     };
+  }
+
+  private spendingDimensions(
+    db: DatabaseSync,
+    transactions: Transaction[],
+    categories: CategoryDefinition[],
+    monthly = calculateMonthly(transactions, categories)
+  ): SpendingComparison["current"] {
+    const { attributes, tags } = this.dimensionSummary(
+      transactions, categories, this.context.attributeGroups?.(db) ?? [],
+      this.context.attributeOptions?.(db) ?? [], this.context.tagDefinitions?.(db) ?? []
+    );
+    const category = Object.entries(monthly.category_summary)
+      .map(([key, amount]) => ({ key, label: key, amount }));
+    const uncategorized = roundHalfEven(monthly.total_expense - sum(category.map((row) => row.amount)));
+    if (uncategorized) category.push({ key: "", label: "", amount: uncategorized });
+    return {
+      category,
+      attribute: attributes.map((row) => ({
+        key: row.attribute_key, label: `${row.group} · ${row.attribute}`, amount: row.amount
+      })),
+      tag: tags.map((row) => ({ key: row.tag_key, label: row.tag, amount: row.amount }))
+    };
+  }
+
+  private incomeCategories(transactions: Transaction[], categories: CategoryDefinition[]): IncomeComparison["current"] {
+    const categoryNames = new Map(categories.map((row) => [row.category_key, row.name]));
+    const amounts = new Map<string, number>();
+    for (const row of transactions) {
+      if (row.type !== "收入") continue;
+      const label = (row.category_key && categoryNames.get(row.category_key))
+        || (LEGACY_CATEGORY_ALIASES[row.category] ?? row.category);
+      amounts.set(label, (amounts.get(label) ?? 0) + row.amount);
+    }
+    return [...amounts].map(([label, amount]) => ({ key: label, label, amount: roundHalfEven(amount) }));
+  }
+
+  private quarterlyTrend(db: DatabaseSync, months: string[]): AnalysisTrendRow[] {
+    const monthly = new Map(rows(db.prepare(`
+      SELECT month,
+        SUM(CASE WHEN type='收入' THEN amount ELSE 0 END) AS income,
+        SUM(CASE WHEN type='支出' THEN amount WHEN type='代付' THEN -amount ELSE 0 END) AS expense
+      FROM transactions GROUP BY month
+    `).all()).map((row) => [text(row.month), row]));
+    const quarters = new Map<string, AnalysisTrendRow>();
+    for (const month of months) {
+      const period = `${month.slice(0, 4)} Q${Math.ceil(Number(month.slice(5)) / 3)}`;
+      const quarter = quarters.get(period) ?? { period, total_income: 0, total_expense: 0, savings_rate: null };
+      quarter.total_income += Number(monthly.get(month)?.income ?? 0);
+      quarter.total_expense += Number(monthly.get(month)?.expense ?? 0);
+      quarters.set(period, quarter);
+    }
+    return [...quarters.values()].map((quarter) => ({
+      ...quarter,
+      total_income: roundHalfEven(quarter.total_income),
+      total_expense: roundHalfEven(quarter.total_expense),
+      savings_rate: quarter.total_income > 0
+        ? roundHalfEven((quarter.total_income - quarter.total_expense) / quarter.total_income * 100, 1)
+        : null
+    }));
   }
 
   private monthlyByMonth(
@@ -481,9 +544,20 @@ export class AnalysisReadModel {
       this.context.attributeOptions?.(db) ?? [],
       this.context.tagDefinitions?.(db) ?? []
     );
+    const previousMonths = previousValue && savedMonths.includes(previousValue) ? [previousValue] : [];
     return {
       available: true,
       analysis_window: createMonthReadWindow("analysis", windowFrom, month),
+      spending_comparison: {
+        current: this.spendingDimensions(db, transactions, categories, monthly),
+        previous: previousMonths.length ? this.spendingDimensions(db, previousTransactions, categories, previousMonthly) : null,
+        previousMonths
+      },
+      income_comparison: {
+        current: this.incomeCategories(transactions, categories),
+        previous: previousMonths.length ? this.incomeCategories(previousTransactions, categories) : null,
+        previousMonths
+      },
       metrics: {
         asset_delta: row.asset_delta,
         total_income: row.total_income,
@@ -824,11 +898,16 @@ export class AnalysisReadModel {
     }
     const latestMonth = annualMonths.at(-1)!;
     const rollingMonths = availableMonths.filter((month) => month <= latestMonth).slice(-12);
+    const previousYear = String(Number(year) - 1).padStart(4, "0");
+    const previousMonths = availableMonths.filter((month) =>
+      month.startsWith(previousYear) && month.slice(5) <= latestMonth.slice(5)
+    );
     const trendMonths = sampleMonths(availableMonths);
     const requiredMonths = new Set<string>([
       ...annualMonths,
       ...rollingMonths,
-      ...trendMonths
+      ...trendMonths,
+      ...previousMonths
     ]);
     const baseline = previousMonth(annualMonths[0]);
     if (baseline && availableMonths.includes(baseline)) requiredMonths.add(baseline);
@@ -841,6 +920,8 @@ export class AnalysisReadModel {
       categories,
       transactionsByMonth
     );
+    const currentTransactions = annualMonths.flatMap((month) => transactionsByMonth.get(month) ?? []);
+    const previousTransactions = previousMonths.flatMap((month) => transactionsByMonth.get(month) ?? []);
     const annualRows = full.filter((row) => row.month.startsWith(year));
     const annual = annualRows;
     const totalIncome = sum(annual.map((row) => row.total_income));
@@ -851,10 +932,15 @@ export class AnalysisReadModel {
       (row) => rollingMonths.includes(row.month)
     );
     const annualFixedAssets = new Map<string, AnnualFixedAsset>();
-    const fixedAssetMonths = annualMonths.filter((month) => month.startsWith(year));
+    const fixedAssetMonths = annualMonths;
     const fixedAssetPlaceholders = fixedAssetMonths.map(() => "?").join(",");
     for (const row of rows(db.prepare(`
-      SELECT * FROM fixed_assets
+      WITH disposals AS (
+        SELECT asset_key, MIN(month) AS first_disposed_month
+        FROM fixed_assets WHERE status IN ('已出售', '已报废') GROUP BY asset_key
+      )
+      SELECT fixed_assets.*, disposals.first_disposed_month
+      FROM fixed_assets LEFT JOIN disposals USING (asset_key)
       WHERE month IN (${fixedAssetPlaceholders})
       ORDER BY month DESC, id DESC
     `).all(...fixedAssetMonths))) {
@@ -862,20 +948,35 @@ export class AnalysisReadModel {
       if (!annualFixedAssets.has(assetKey)) {
         annualFixedAssets.set(assetKey, {
           ...fixedAssetFromRow(row),
-          last_seen_month: text(row.month)
+          last_seen_month: text(row.month),
+          first_disposed_month: text(row.first_disposed_month) || undefined
         });
       }
     }
     return {
       year,
       months: annualRows.map((row) => row.month),
+      spending_comparison: {
+        current: this.spendingDimensions(db, currentTransactions, categories),
+        previous: previousMonths.length
+          ? this.spendingDimensions(db, previousTransactions, categories)
+          : null,
+        previousMonths
+      },
+      income_comparison: {
+        current: this.incomeCategories(currentTransactions, categories),
+        previous: previousMonths.length ? this.incomeCategories(previousTransactions, categories) : null,
+        previousMonths
+      },
+      quarterly_trend: this.quarterlyTrend(db, availableMonths),
+      history_months: [availableMonths[0], availableMonths.at(-1)!],
       rows: annualRows,
       metrics: {
         total_income: totalIncome,
         total_expense: totalExpense,
         savings,
         savings_rate: totalIncome > 0
-          ? roundHalfEven(savings / totalIncome * 100, 1) : 0
+          ? roundHalfEven(savings / totalIncome * 100, 1) : null
       },
       latest,
       rolling_rows: rollingRows,

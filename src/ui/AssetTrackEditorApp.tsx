@@ -384,7 +384,7 @@ export function AssetTrackEditorApp({
     const targetYear = analysisYear;
     const candidates = drilldown?.months?.filter((value) => savedMonths.includes(value)) ?? [];
     const targetMonth = candidates.at(-1)
-      ?? (savedMonths.includes(month) && month.startsWith(targetYear) ? month : undefined)
+      ?? (savedMonths.includes(month) && (analysisMode === "monthly" || month.startsWith(targetYear)) ? month : undefined)
       ?? savedMonths.filter((value) => value.startsWith(targetYear)).at(-1)
       ?? savedMonths.at(-1)
       ?? "";
@@ -473,7 +473,7 @@ export function AssetTrackEditorApp({
     );
   }
 
-  const fitWorkspace = mode === "transactions" && month && (monthSection === "transactions" || monthSection === "fixed_assets")
+  const fitWorkspace = mode === "analysis" || mode === "transactions" && month && (monthSection === "transactions" || monthSection === "fixed_assets")
     || mode === "rules" && rulesMode !== "health";
   return (
     <div className={fitWorkspace ? "asset-track-app asset-track-fit-workspace" : "asset-track-app"}>
@@ -514,6 +514,11 @@ export function AssetTrackEditorApp({
           monthlyState={currentMonthlyState}
           reconciliationTolerance={settings.reconciliationTolerance}
           onOpenTransactions={(drilldown) => void openAnalysisTransactions(drilldown)}
+          onOpenFixedAssets={(targetMonth) => {
+            setMonth(targetMonth);
+            setMonthSection("fixed_assets");
+            void switchMode("transactions");
+          }}
         />
       )}
       {mode === "transactions" && month && (

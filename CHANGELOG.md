@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.0-pre.0
+
+- 预发布基线。标准账单导入、关键词规则和项目逐笔溯源，借款流水随账单导入。
+- 重整月度和年度分析，消费与收入分开，固定资产提供摘要和台账入口。统一记录页的保存提示。
+- 从 2.3.5 直接升级，先验证本地保护备份；提供[升级说明](docs/product/upgrade-3.md)和[Agent Skill](docs/product/skills/asset-track-ledger/SKILL.md)。
+
+- Pre-release baseline for standardized statement imports, keyword rules, project drill-down, and redesigned analytics. Direct upgrades from 2.3.5 use a verified protection snapshot.
+
 ## 2.4.4
 
 - Equalize and center the matching rule buttons, and reduce the search placeholder size.
@@ -198,7 +206,7 @@ Minimum Obsidian version: 1.13.0. Use the latest 1.13.x desktop version before u
 
 - No schema, backup-format, database-path, or settings migration is introduced. Minimum Obsidian version remains 1.13.0.
 - The release remains desktop-only and uses the standard `main.js`, `manifest.json`, and `styles.css` assets.
-- Final automated checks and real Obsidian smoke results are recorded in [Release v1.9.0](docs/logs/release-v1.9.0.md).
+- Final automated checks and real Obsidian smoke results are recorded in [Release v1.9.0](docs/technical/logs/release-v1.9.0.md).
 
 ## 1.8.1
 

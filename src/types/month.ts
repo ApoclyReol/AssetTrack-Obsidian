@@ -3,7 +3,7 @@ import type {
   InvestmentAccountBalance,
   InvestmentAccountAnalysis
 } from "./configuration";
-import type { MonthlyCalculation } from "./analysis";
+import type { IncomeComparison, MonthlyCalculation, SpendingComparison } from "./analysis";
 import type { Transaction } from "./transactions";
 import type { PendingOperationLog } from "./operations";
 import type { AttributeGroup, AttributeOption, TagDefinition } from "./configuration";
@@ -23,6 +23,7 @@ export interface FixedAsset {
 
 export interface AnnualFixedAsset extends FixedAsset {
   last_seen_month: string;
+  first_disposed_month?: string;
 }
 
 export interface DebtRecord {
@@ -115,6 +116,8 @@ export interface ReconciliationExplanation {
 
 export interface MonthOverview {
   available: boolean;
+  spending_comparison?: SpendingComparison;
+  income_comparison?: IncomeComparison;
   analysis_window?: ReadWindow;
   metrics?: {
     asset_delta: number | null;

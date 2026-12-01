@@ -1,11 +1,34 @@
 import type { AnnualFixedAsset } from "./month";
 
-/** A read-only analysis link that opens the transaction editor with a filter. */
-export interface TransactionAnalysisDrilldown {
-  dimension: "category" | "attribute" | "tag";
+export interface SpendingDimensionRow {
   key: string;
   label: string;
-  /** The months in which the dimension appears; annual views use the latest one. */
+  amount: number;
+}
+
+interface PeriodComparison<T> {
+  current: T;
+  previous: T | null;
+  previousMonths: string[];
+}
+
+export type SpendingComparison = PeriodComparison<Record<TransactionAnalysisDrilldown["dimension"], SpendingDimensionRow[]>>;
+export type IncomeComparison = PeriodComparison<SpendingDimensionRow[]>;
+
+export interface AnalysisTrendRow {
+  period: string;
+  total_income: number;
+  total_expense: number;
+  savings_rate: number | null;
+}
+
+/** A read-only analysis link to the underlying transactions. */
+export interface TransactionAnalysisDrilldown {
+  dimension: "category" | "attribute" | "tag";
+  flow?: "income";
+  key: string;
+  label: string;
+  /** The saved months included in the requested detail. */
   months?: string[];
 }
 
@@ -147,4 +170,8 @@ export interface AnnualOverview {
   fixed_assets: AnnualFixedAsset[];
   all_trend_rows: AnnualRow[];
   cost_audit: AnnualCostAudit;
+  spending_comparison?: SpendingComparison;
+  income_comparison?: IncomeComparison;
+  quarterly_trend?: AnalysisTrendRow[];
+  history_months?: [string, string];
 }

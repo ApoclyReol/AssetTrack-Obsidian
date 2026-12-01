@@ -1,7 +1,7 @@
 # 12 Asset Track 产品理念
 
 > 文档角色：开发与维护。这里定义长期产品方向，不是用户操作手册；用户阅读请从
-> [README](../README.md) 或[用户指南](02-user-guide.md)开始。
+> [README](../../README.md) 或[用户指南](../product/user-guide.md)开始。
 
 ## 1. 我们要解决的问题
 

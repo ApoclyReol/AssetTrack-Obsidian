@@ -148,7 +148,7 @@ Vault 与合成数据库。
 不再保留 schema 8 运行路径。
 
 长期文档按 `docs/00-*.md` 至当前编号文档维护；每次发行的详细 handoff 写入
-`docs/logs/release-vN.N.N.md`。
+`docs/technical/logs/release-vN.N.N.md`。
 
 ## 任务到代码入口
 
@@ -169,7 +169,7 @@ Vault 与合成数据库。
 | 读取窗口与 SQLite 性能 | `src/domain/readWindows.ts`、`analysisReadModel.ts`、`productHistoryReadModel.ts`、`ruleReportReadModel.ts` | `tests/domain/financial.test.ts`、`tests/database/analysis.test.ts`、`tests/performance/sqlite.test.ts` |
 
 表格 UI 维护应复用 `src/ui/TablePrimitives.tsx` 的统一表头原语，并遵守
-`docs/05-design-system.md` 的表格响应式规范。新增表格时，必须明确语义列宽、正文小字号、
+`docs/technical/05-design-system.md` 的表格响应式规范。新增表格时，必须明确语义列宽、正文小字号、
 上下居中、金额/数量/日期对齐方式，并验证窄窗口下不会出现无意义的横向溢出或表格级最小宽度。
 
 规则工作台的商品历史只读取 `month_status.status='saved'` 的月份；规则覆盖范围必须按
@@ -191,7 +191,7 @@ Vault 与合成数据库。
 `categoryDefinitions()`，分类定义页不再回填历史统计。
 
 真实 Obsidian smoke 不能由单元测试代替。v1.9.0 已由项目维护者完成，原先只是漏记在文档中；
-以后每次正式发布仍须在 `docs/logs/release-vN.N.N.md` 和 `docs/10-community-release-plan.md`
+以后每次正式发布仍须在 `docs/technical/logs/release-vN.N.N.md` 和 `docs/technical/10-community-release-plan.md`
 记录人工验收结果。每次更新后的界面点击范围、场景编号、现场构建确认和失败交接格式统一见
 [界面回归测试协议](16-ui-regression-protocol.md)；只改 CSS、Modal 或表格布局也必须执行
 协议中的受影响场景，不能只依赖单元测试。

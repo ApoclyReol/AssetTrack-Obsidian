@@ -9,7 +9,7 @@ SQLite。项目不再包含 Python、HTTP API、sidecar 或平台原生扩展。
 产品定位不是高频手工记账，而是以月度账单导入为入口、以统一 SQLite 数据库为唯一
 事实、以资产闭环验证数据质量、由用户完全私有控制的个人财务结算系统。后续功能
 默认围绕“导入 → 规范 → 补充资产 → 对账验证 → 分析”迭代；手工编辑只承担纠错、
-补漏和特殊流水。产品原则和非目标以 `docs/01-product-requirements.md` 为准。
+补漏和特殊流水。产品原则和非目标以 `docs/technical/01-product-requirements.md` 为准。
 
 ## 事实来源与交付边界
 
@@ -48,20 +48,21 @@ src/services/                           本地 Service、备份恢复
 src/ui/、src/views/                     React 界面与 ItemView
 scripts/                                插件构建、安装和冒烟
 tests/                                  按 domain/database/import/ui/services/performance 分层的测试
-docs/                                   当前架构、用户、开发与发行文档
+docs/product/                          新手手册、Agent Skill 和产品文档资源
+docs/technical/                        设计、开发、验证、发行与历史资料
 ```
 
 ## 当前开发状态
 
-- v2.3.5 已正式发布，汇总自由选月、规则与合并简化、流水三分区和集中编辑、同页分类设计及统一年／月分析。用户验收、main 和 tag 三平台 CI、Release 标题、三文件哈希及来源证明均通过。schema 13 / 备份格式 12，见 `docs/logs/release-v2.3.5.md`。
+- v2.3.5 已正式发布，汇总自由选月、规则与合并简化、流水三分区和集中编辑、同页分类设计及统一年／月分析。用户验收、main 和 tag 三平台 CI、Release 标题、三文件哈希及来源证明均通过。schema 13 / 备份格式 12，见 `docs/technical/logs/release-v2.3.5.md`。
 - 本地 v2.3.0～v2.3.4 为本轮迭代记录，最终汇入 v2.3.5。原记录保留各阶段代码、界面检查和用户反馈范围。
 
-- v2.2.0 已正式发布：统一弹窗、分类依赖清理、同窗批量预览和流水草稿撤回已完成个人库安装与用户验收；main 与 tag 的三平台 CI、Release 工作流、正式三文件哈希及独立来源签名核验全部通过。schema 13 / 备份格式 12 不变。完整发布及来源证明核验状态见 `docs/logs/release-v2.2.0.md`。
+- v2.2.0 已正式发布：统一弹窗、分类依赖清理、同窗批量预览和流水草稿撤回已完成个人库安装与用户验收；main 与 tag 的三平台 CI、Release 工作流、正式三文件哈希及独立来源签名核验全部通过。schema 13 / 备份格式 12 不变。完整发布及来源证明核验状态见 `docs/technical/logs/release-v2.2.0.md`。
 
 - v2.1.0：以 v2.0.0 为基准汇总金额规则、重写留空设置和独立于规则的汇总合并；当前 schema 13 / 备份格式 12。
 - 当前规则精确金额 > 区间 > 不限金额，同档组合 > 商品 > 交易对手；同一文字条件的区间交集阻止保存。合并先进入草稿、月份事务实际替换，不提供拆分还原。
 - 重写默认保留原值，可显式选择清空；合并只保留单组入口，按当前分类分别处理，默认保留有标签流水，取消保留后合并结果去除标签。汇总字段保留，另一名称相同则保留，不同则留空。
-- v2.1.0 已正式发布，三平台 CI 和三文件来源证明通过；发行、实装、兼容及验收记录见 `docs/logs/release-v2.1.0.md`。
+- v2.1.0 已正式发布，三平台 CI 和三文件来源证明通过；发行、实装、兼容及验收记录见 `docs/technical/logs/release-v2.1.0.md`。
 - 下列 v1.9.0 handoff 为历史背景；当前源码、schema 常量和编号文档优先。
 
 ## 历史 handoff
@@ -85,10 +86,10 @@ docs/                                   当前架构、用户、开发与发行�
 - 记录 → 流水按出账、入账、理财分 Tab，并支持逐项、商品汇总、交易对手汇总；批量
   规则、编辑、类型转换和 AI 建议都先预览，确认后进入当前草稿，保存时写入同一事务
   的操作日志。P3 代付与支出关系模型仍未实现。
-- 继续维护前先读 `docs/00-reading-guide.md`、`docs/01-product-requirements.md` 和
-  `docs/09-roadmap.md`；稳定版实现、兼容边界、测试和后续注意事项详见
-  `docs/logs/release-v1.9.0.md`，未发布维护修复详见 `docs/logs/maintenance-audit-2026-09-16.md`。
-- 后续每次正式更新都在 `docs/logs/` 新增 `release-vN.N.N.md`，并同步修改受影响
+- 继续维护前先读 `docs/technical/README.md`、`docs/technical/01-product-requirements.md` 和
+  `docs/technical/09-roadmap.md`；稳定版实现、兼容边界、测试和后续注意事项详见
+  `docs/technical/logs/release-v1.9.0.md`，未发布维护修复详见 `docs/technical/logs/maintenance-audit-2026-09-16.md`。
+- 后续每次正式更新都在 `docs/technical/logs/` 新增 `release-vN.N.N.md`，并同步修改受影响
   的编号长期文档，不把当前事实只留在 release 日志中。
 
 ## 数据与编辑约束
@@ -136,7 +137,7 @@ docs/                                   当前架构、用户、开发与发行�
 
 ## 发布门禁
 
-- 每次发布按 `docs/07-release.md` 执行。Release 标题必须显式设置为
+- 每次发布按 `docs/technical/07-release.md` 执行。Release 标题必须显式设置为
   `Asset Track <manifest 版本号>`，创建和更新 Release 都必须传入 `--title`。
 - 发布后分别读取远端 `name` 与 `tag_name`；标题为空、`null`、缺少版本号或远端
   未核验时，不得宣布发布完成。工作流成功和 tag 正确不能代替标题核验。

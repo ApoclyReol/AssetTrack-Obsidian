@@ -72,20 +72,23 @@ export function Cards({
     tone?: "inflow" | "outflow";
     suffix?: string;
     hint?: string;
+    title?: string;
+    action?: { label: string; run: () => void };
   }>;
 }) {
   return (
     <div className="asset-track-analysis-cards">
       {items.map((item) => (
-        <div className={`asset-track-analysis-card ${item.tone ?? ""}`} key={item.label}>
+        <div className={`asset-track-analysis-card ${item.tone ?? ""}`} key={item.label} title={item.title}>
           <span>{item.label}</span>
-          <strong>
-            {item.value}
-            {item.suffix ? (
-              <small className="asset-track-analysis-card-suffix">（{item.suffix}）</small>
-            ) : null}
-          </strong>
-          {item.hint ? <small className="asset-track-analysis-card-hint">{item.hint}</small> : null}
+          <div className="asset-track-analysis-card-value">
+            <strong>
+              {item.value}
+              {item.suffix && <small className="asset-track-analysis-card-suffix">（{item.suffix}）</small>}
+            </strong>
+            {item.action && <button className="asset-track-analysis-card-action" type="button" onClick={item.action.run}>{item.action.label}</button>}
+          </div>
+          {item.hint && <small className="asset-track-analysis-card-hint">{item.hint}</small>}
         </div>
       ))}
     </div>

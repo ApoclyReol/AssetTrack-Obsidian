@@ -96,6 +96,27 @@ function migrationRowCounts(db: DatabaseSync): Record<string, number> {
   ]));
 }
 
+function statementMigrationCounts(db: DatabaseSync): Record<string, number> {
+  const existing = new Set(tableNames(db));
+  const tables = [...MIGRATION_PRESERVED_TABLES, "attribute_groups", "attribute_options", "category_attributes",
+    "tags", "transaction_tags", "statement_imports", "debt_repayments"];
+  return Object.fromEntries(tables.filter((table) => table !== "auto_rules" && existing.has(table))
+    .map((table) => [table, Number((db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count)]));
+}
+
+function validateStatementMigration(db: DatabaseSync, previousCounts: Record<string, number>): void {
+  const targetCounts = statementMigrationCounts(db);
+  const mismatch = Object.keys(previousCounts).find((table) => targetCounts[table] !== previousCounts[table]);
+  const foreignKeyViolations = db.prepare("PRAGMA foreign_key_check").all().length;
+  const integrity = (db.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check;
+  if (mismatch || foreignKeyViolations || integrity !== "ok") {
+    throw new AssetTrackError({
+      code: "database.migration_validation_failed", status: 422,
+      params: { rowCountMismatch: mismatch ?? "", foreignKeyViolations, integrity }
+    });
+  }
+}
+
 export class SchemaMigrationError extends AssetTrackError {
   constructor(public readonly report: SchemaMigrationReport) {
     const details = report.issues.map((issue) => issue.message).join("；");
@@ -1600,19 +1621,23 @@ export function migrateSchemaToCurrent(
             reports.push(migrateRulesToSchema13InTransaction(db, version));
           }
           const preserved = migrationRowCounts(db);
-          upgradeStatementSchema(db);
+          const counts = statementMigrationCounts(db);
+          const issues = upgradeStatementSchema(db);
+          validateStatementMigration(db, counts);
           reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
             category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
-            preserved_row_counts: preserved, issues: [] });
+            preserved_row_counts: { ...preserved, ...counts }, issues });
           complete = true;
           break;
         }
         case SCHEMA16_VERSION: {
           const preserved = migrationRowCounts(db);
+          const counts = statementMigrationCounts(db);
           upgradeKeywordExpressions(db);
+          validateStatementMigration(db, counts);
           reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
             category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
-            preserved_row_counts: preserved, issues: [] });
+            preserved_row_counts: { ...preserved, ...counts }, issues: [] });
           complete = true;
           break;
         }
@@ -1698,7 +1723,7 @@ function createStatementTables(db: DatabaseSync): void {
   `);
 }
 
-function upgradeStatementSchema(db: DatabaseSync): void {
+function upgradeStatementSchema(db: DatabaseSync): SchemaMigrationIssue[] {
   const legacy = db.prepare(`SELECT id,transaction_type,match_scope,product,counterparty,category_key,
     rewrite_product,match_amount_min_key,match_amount_max_key FROM auto_rules ORDER BY id`).all();
   db.exec("DROP TABLE auto_rules");
@@ -1710,19 +1735,27 @@ function upgradeStatementSchema(db: DatabaseSync): void {
     DO UPDATE SET unified_product_name=CASE WHEN auto_rules.unified_product_name=excluded.unified_product_name
       THEN auto_rules.unified_product_name ELSE '' END
   `);
+  const groupedIds = new Map<string, number[]>();
   for (const rule of legacy) {
     const keyword = composeKeyword(
       rule.match_scope === "merchant" ? "" : scalarText(rule.product),
       rule.match_scope === "product" ? "" : scalarText(rule.counterparty)
     );
-    insert.run(Number(rule.id), scalarText(rule.transaction_type), keyword, scalarText(rule.category_key),
-      scalarText(rule.rewrite_product), Number(rule.match_amount_min_key),
-      Number(rule.match_amount_max_key) < 0 ? Number.MAX_SAFE_INTEGER : Number(rule.match_amount_max_key));
-  }
-  if (db.prepare("PRAGMA foreign_key_check").all().length) {
-    throw new AssetTrackError({ code: "database.migration_validation_failed", status: 422 });
+    const id = Number(rule.id);
+    const type = scalarText(rule.transaction_type);
+    const category = scalarText(rule.category_key);
+    const minimum = Number(rule.match_amount_min_key);
+    const maximum = Number(rule.match_amount_max_key) < 0 ? Number.MAX_SAFE_INTEGER : Number(rule.match_amount_max_key);
+    const key = JSON.stringify([type, keyword, minimum, maximum, category]);
+    const group = groupedIds.get(key) ?? [];
+    group.push(id);
+    groupedIds.set(key, group);
+    insert.run(id, type, keyword, category, scalarText(rule.rewrite_product), minimum, maximum);
   }
   db.exec(`PRAGMA user_version=${CURRENT_SCHEMA_VERSION}`);
+  return [...groupedIds.values()].filter((ids) => ids.length > 1).map((ids) => ({
+    code: "duplicate_rule", message: `等价规则 ${ids.join("、")} 已合并，原规则仍在保护备份中。`, rule_ids: ids
+  }));
 }
 
 function upgradeKeywordExpressions(db: DatabaseSync): void {

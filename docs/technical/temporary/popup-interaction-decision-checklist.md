@@ -72,7 +72,7 @@
 | G-03 | 部分异常只有短暂 Notice，部分操作又重复显示 Notice 与页面状态，反馈分工不统一。 | 采用统一反馈方向；本版补充 F-01～08 场景清单，逐项列出短提示、区域提示及动作的候选组合。 | **已定方向：统一反馈。** 各场景的提示位置、持续方式和重复提示取舍，按 F 清单继续决策。 | 方向已定，场景待决策 / 先处理 |
 | G-04 | 通用确认框把普通确认与放弃／清空／删除／恢复等操作统一标成危险按钮，视觉层级混淆。 | 拆分普通确认与危险确认。普通确认使用主按钮；危险确认明确对象、影响与动作，不使用“是 / 否”等笼统文案。 | **已定：分开两类确认。** 具体内容与按钮布局按模板候选确认；不讨论默认焦点和键盘误触。 | 已定 / 随后 |
 
-源码入口：[通用确认](../../src/ui/ConfirmModal.ts)、[导入窗口](../../src/ui/CsvImportDialog.tsx)、[主页面导航保护](../../src/ui/AssetTrackEditorApp.tsx)、[原生编辑窗口](../../src/ui/CategoryEditorModal.ts)。
+源码入口：[通用确认](../../../src/ui/ConfirmModal.ts)、[导入窗口](../../../src/ui/CsvImportDialog.tsx)、[主页面导航保护](../../../src/ui/AssetTrackEditorApp.tsx)、[原生编辑窗口](../../../src/ui/CategoryEditorModal.ts)。
 
 ### G-03 提示反馈场景候选清单
 
@@ -89,7 +89,7 @@
 | F-07 | 升级／备份／恢复进度、成功与失败 | 设置页已有持续进度与结果，部分同时使用 Notice。 | 进度与完整结果保留在操作区域；失败展示可执行处理方式；跨窗口完成是否补一次短提示另定。 | 是否仅跨窗口完成时额外发一次 Notice。 |
 | F-08 | 保存失败／数据已在其他窗口变化 | 多处保留草稿并显示错误，也使用 Notice。 | 持续说明“未保存”，保留草稿；按实际情况提供重试或重载。丢弃草稿前仍须确认，不让重载按钮静默覆盖输入。 | 错误常驻位置及是否取消重复短提示。 |
 
-源码依据：[月份保存反馈](../../src/ui/month/useMonthEditorSession.ts)、[导入反馈](../../src/ui/month/useCsvImportSession.ts)、[批量操作反馈](../../src/ui/month/useTransactionOperations.ts)、[设置操作结果](../../src/settings.ts)。
+源码依据：[月份保存反馈](../../../src/ui/month/useMonthEditorSession.ts)、[导入反馈](../../../src/ui/month/useCsvImportSession.ts)、[批量操作反馈](../../../src/ui/month/useTransactionOperations.ts)、[设置操作结果](../../../src/settings.ts)。
 
 ## 2. 分析 → 年度／月度
 
@@ -100,7 +100,7 @@
 
 保留项：图表 Tooltip 继续承担单点数据解释；分析流水详情保留 Modal。对账“？”按 A-02 改为 hover，撤回上一版保留点击展开的建议。
 
-源码入口：[分析下钻](../../src/ui/AnalysisTransactionsModal.ts)、[对账说明](../../src/ui/ReconciliationHint.tsx)。
+源码入口：[分析下钻](../../../src/ui/AnalysisTransactionsModal.ts)、[对账说明](../../../src/ui/ReconciliationHint.tsx)。
 
 ## 3. 记录 → 流水
 
@@ -127,7 +127,7 @@
 
 保留项：合并先预览再进草稿；按当前分类和完整标签组合分别处理；默认排除带标签流水；保存后不提供拆分还原。按 T-02 精简结果摘要并删除合并前逐笔明细，不把删明细理解为取消预览。原始账单行是只读查看，允许点击外部关闭，不套用编辑窗口的关闭确认。
 
-源码入口：[流水表与按钮](../../src/ui/TransactionTables.tsx)、[合并窗口](../../src/ui/TransactionMergeModal.tsx)、[批量字段](../../src/ui/TransactionBatchEditModal.tsx)、[批量标签](../../src/ui/TransactionTagBatchEditModal.tsx)、[通用预览](../../src/ui/TransactionOperationModal.tsx)、[规则应用与预览调用](../../src/ui/month/useTransactionOperations.ts)、[删除月份](../../src/ui/month/MonthEditorHeader.tsx)。
+源码入口：[流水表与按钮](../../../src/ui/TransactionTables.tsx)、[合并窗口](../../../src/ui/TransactionMergeModal.tsx)、[批量字段](../../../src/ui/TransactionBatchEditModal.tsx)、[批量标签](../../../src/ui/TransactionTagBatchEditModal.tsx)、[通用预览](../../../src/ui/TransactionOperationModal.tsx)、[规则应用与预览调用](../../../src/ui/month/useTransactionOperations.ts)、[删除月份](../../../src/ui/month/MonthEditorHeader.tsx)。
 
 ==这次的全部修改你可以先写一个html形式的样例，让我逐个审查视觉没问题后正式接入==
 
@@ -139,7 +139,7 @@
 - 借款中因未来记录等条件不能操作时，提示样式按 **T-01** 的小问号与快速 hover 候选统一；若操作后产生需要处理的异常，反馈策略归入 **G-03**。不再默认把所有限制原因持续铺在页面上。
 - 切换区块、月份时已有保存／放弃／取消选择，保留该流程，不为此新增一轮确认。
 
-源码入口：[借款](../../src/ui/MonthDebtSection.tsx)、[固定资产](../../src/ui/TransactionTables.tsx)、[资产区块](../../src/ui/month/MonthEditorAssetsSection.tsx)。
+源码入口：[借款](../../../src/ui/MonthDebtSection.tsx)、[固定资产](../../../src/ui/TransactionTables.tsx)、[资产区块](../../../src/ui/month/MonthEditorAssetsSection.tsx)。
 
 ## 5. 配置 → 匹配规则
 
@@ -152,7 +152,7 @@
 
 金额／重写窗口的误关闭归入 **G-01**；原有三个重写设置与金额优先级不变。
 
-源码入口：[金额条件](../../src/ui/RuleAmountEditor.tsx)、[重写设置](../../src/ui/RuleRewriteEditor.tsx)、[冲突列表](../../src/ui/rules/MatchingRulesTable.tsx)、[删除规则与直接保存](../../src/ui/RulesEditor.tsx)。
+源码入口：[金额条件](../../../src/ui/RuleAmountEditor.tsx)、[重写设置](../../../src/ui/RuleRewriteEditor.tsx)、[冲突列表](../../../src/ui/rules/MatchingRulesTable.tsx)、[删除规则与直接保存](../../../src/ui/RulesEditor.tsx)。
 
 ## 6. 配置 → 分类定义／分类属性与标签
 
@@ -163,7 +163,7 @@
 
 保留项：移除有引用定义时必须处理关联；不会通过单纯隐藏按钮绕过清理／转移要求。分类编辑空白区域已在当前版本修复，不重新列为待修缺陷。
 
-源码入口：[分类编辑](../../src/ui/CategoryEditorModal.ts)、[属性／标签编辑移除](../../src/ui/TaxonomyEditorModal.ts)、[选择窗口](../../src/ui/TaxonomySelectionModal.ts)。
+源码入口：[分类编辑](../../../src/ui/CategoryEditorModal.ts)、[属性／标签编辑移除](../../../src/ui/TaxonomyEditorModal.ts)、[选择窗口](../../../src/ui/TaxonomySelectionModal.ts)。
 
 ## 7. 配置 → 数据健康／商品总览
 
@@ -173,7 +173,7 @@
 
 保留项：数据健康与商品总览继续共用历史处理能力，不建立两套历史编辑流程。历史处理仍只在用户确认后写入，不让点击列表或切换任务自动提交。
 
-源码入口：[历史编辑窗口](../../src/ui/HistoryItemEditorModal.tsx)、[改名内容](../../src/ui/ProductRenameModal.tsx)、[分类迁移内容](../../src/ui/configuration/RuleHistoryWorkspace.tsx)。
+源码入口：[历史编辑窗口](../../../src/ui/HistoryItemEditorModal.tsx)、[改名内容](../../../src/ui/ProductRenameModal.tsx)、[分类迁移内容](../../../src/ui/configuration/RuleHistoryWorkspace.tsx)。
 
 ## 8. 设置 → 数据库／升级／备份恢复
 
@@ -184,7 +184,7 @@
 
 保留项：恢复继续先选文件、完整验证、展示结果，再明确确认；升级／恢复前的保护备份保留。现有设置页已有进度与结果区域，不把备份恢复误列为“只有 Toast”。系统文件选择器继续使用原生窗口，取消选择不报错。
 
-源码入口：[设置中的升级与恢复](../../src/settings.ts)、[账本升级窗口](../../src/ui/DatabaseUpgradeModal.tsx)、[系统文件选择器](../../src/services/nativeDialogs.ts)。
+源码入口：[设置中的升级与恢复](../../../src/settings.ts)、[账本升级窗口](../../../src/ui/DatabaseUpgradeModal.tsx)、[系统文件选择器](../../../src/services/nativeDialogs.ts)。
 
 ## 9. 决策状态与下一轮顺序
 

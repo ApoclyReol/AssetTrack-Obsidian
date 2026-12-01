@@ -36,6 +36,6 @@
   依赖评估，不在本版直接改变运行逻辑。
 - macOS、Windows、Linux 真实 Obsidian smoke 尚未在本次代码修改中执行，不得
   因单元测试、Node smoke 或 bundle 审计通过而标记完成。
-- 正式提交前按 `docs/10-community-release-plan.md` 填写平台、Obsidian/安装器
+- 正式提交前按 `docs/technical/10-community-release-plan.md` 填写平台、Obsidian/安装器
   版本、系统版本、tag/commit、测试 Vault 和结果，并采集正式版本界面截图与加载
   耗时。

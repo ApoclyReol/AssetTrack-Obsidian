@@ -24,7 +24,7 @@ schema 13 / 备份格式 12。主库用于显示、交互与取消验证，数�
 
 ## Obsidian 宿主验证
 
-测试依据为 `docs/16-ui-regression-protocol.md`，测试日期为 2026-11-03，执行者为本轮 Codex。
+测试依据为 `docs/technical/16-ui-regression-protocol.md`，测试日期为 2026-11-03，执行者为本轮 Codex。
 环境为 macOS、Obsidian 1.15.0、中文、当前浅色主题，插件为本地 v2.3.0。
 实际主库完成全宽显示及 920 CSS 像素视口检查。主库财务内容仅用于显示和可放弃的草稿操作，持久化结果由隔离合成 fixture 验证。
 

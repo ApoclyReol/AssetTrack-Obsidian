@@ -9,7 +9,7 @@ vi.mock("../../src/services/desktopRuntime", () => ({
   loadElectronModule: () => ({ shell: { showItemInFolder: () => undefined } })
 }));
 
-const impact = { from_schema: 12, category_count: 18, transaction_count: 120,
+const impact = { from_schema: 13, category_count: 18, transaction_count: 120,
   legacy_necessity_count: 0, legacy_pattern_count: 0, legacy_big_ticket_count: 0 };
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); setTestLanguage("zh-CN"); });
@@ -36,6 +36,10 @@ describe("automatic ledger upgrade", () => {
     render(<DatabaseUpgradeContent directory="财务/Asset-track" impact={impact} onChoice={choose} />);
     expect(screen.getByText("数据目录：财务/Asset-track")).toBeTruthy();
     expect(screen.getByText("18 个分类 · 120 笔流水")).toBeTruthy();
+    expect(screen.getByText(/3.0 简化了整个月结流程/)).toBeTruthy();
+    expect(screen.getByText(/关键词匹配范围可能变化/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "3.0 升级与使用说明" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Agent 账单整理 Skill" })).toBeTruthy();
     expect(choose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "稍后" })); expect(choose).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole("button", { name: "备份并升级" })); expect(choose).toHaveBeenLastCalledWith(true);

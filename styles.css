@@ -5890,3 +5890,193 @@
   .asset-track-ledger-heading > .asset-track-transaction-business-tabs { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
   .asset-track-ledger-heading > .asset-track-page-actions { grid-row: 1; grid-column: 2; }
 }
+
+.asset-track-analysis.asset-track-fit-page {
+  gap: var(--size-4-3);
+  padding: var(--size-4-3) var(--size-4-4);
+}
+
+.asset-track-analysis.asset-track-fit-page > .asset-track-analysis-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--size-4-2);
+  margin: 0;
+}
+
+.asset-track-analysis.asset-track-fit-page .asset-track-analysis-card {
+  padding: var(--size-4-2) var(--size-4-3);
+  gap: 2px;
+  min-width: 0;
+}
+
+.asset-track-analysis.asset-track-fit-page .asset-track-analysis-card strong {
+  font-size: clamp(1rem, 2.05cqi, 1.4rem);
+}
+
+.asset-track-analysis-card-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--size-4-2);
+}
+
+.asset-track-analysis-card-action {
+  height: auto;
+  min-height: 0;
+  padding: 2px var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.25;
+}
+
+.asset-track-analysis.asset-track-fit-page > :is(.asset-track-analysis-workspace, .asset-track-analysis-tab-body),
+.asset-track-analysis-tab-body > .asset-track-analysis-workspace {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+.asset-track-analysis.asset-track-fit-page > .asset-track-analysis-tab-body[hidden] { display: none; }
+
+.asset-track-analysis-workspace {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  overflow: hidden;
+}
+
+.asset-track-analysis-workspace-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+}
+
+.asset-track-analysis-workspace-heading h3 { margin: 0; }
+.asset-track-analysis-workspace-heading small { color: var(--text-muted); }
+.asset-track-analysis-tabs { display: flex; flex-wrap: wrap; gap: var(--size-4-1); }
+.asset-track-analysis-tabs button[aria-pressed="true"] {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.asset-track-analysis-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  flex: 0 1 auto;
+  min-height: 0;
+  gap: var(--size-4-3);
+  padding: 0 var(--size-4-3) var(--size-4-3);
+}
+
+.asset-track-analysis-spending-scroll,
+.asset-track-analysis-visual {
+  overflow: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+}
+
+.asset-track-analysis-visual {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: var(--size-4-2) var(--size-4-3);
+}
+
+.asset-track-fit-page .asset-track-analysis-spending-scroll {
+  margin: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.asset-track-ledger-scroll > .asset-track-analysis-spending-table {
+  min-width: 23rem;
+}
+
+.asset-track-analysis-spending-table td:first-child button {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+
+.asset-track-analysis-spending-table .is-increase { color: var(--asset-track-inflow); }
+.asset-track-analysis-spending-table .is-decrease { color: var(--asset-track-outflow); }
+
+.asset-track-analysis-pie-legend {
+  list-style: none;
+  display: grid;
+  padding: 0;
+  margin: 0;
+  gap: var(--size-4-1);
+}
+
+.asset-track-analysis-pie-legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: var(--size-4-2); }
+.asset-track-analysis-pie-legend i { width: 8px; height: 8px; border-radius: 50%; }
+/* Breakdowns size to their contents and yield to the available space in the pane. */
+.asset-track-analysis-trend-chart {
+  flex: 0 1 auto;
+  height: 18rem;
+  min-height: 0;
+  padding: var(--size-4-2);
+}
+
+.asset-track-analysis :is(.asset-track-analysis-visual, .asset-track-analysis-trend-chart) {
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+.asset-track-analysis-visual > .asset-track-analysis-note {
+  margin: var(--size-4-2) 0;
+  font-size: inherit;
+}
+
+.asset-track-analysis-visual .asset-track-analysis-tabs button,
+.asset-track-analysis :is(.recharts-cartesian-axis-tick-value, .recharts-legend-item-text,
+  .recharts-default-tooltip) {
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller, 12px);
+}
+.asset-track-analysis-projects { max-height: 54vh; overflow: auto; }
+.asset-track-analysis-projects details { border-bottom: 1px solid var(--background-modifier-border); padding: var(--size-4-2); }
+.asset-track-analysis-projects summary { cursor: pointer; }
+.asset-track-analysis-projects summary strong { float: right; }
+.asset-track-analysis-detail-actions { display: flex; justify-content: flex-end; margin-top: var(--size-4-3); }
+
+@container asset-track-pane (max-width: 750px) {
+  .asset-track-analysis.asset-track-fit-page > .asset-track-analysis-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .asset-track-analysis-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, auto) minmax(0, auto);
+  }
+}
+
+@media (max-height: 620px) {
+  .asset-track-analysis.asset-track-fit-page > :is(.asset-track-analysis-workspace, .asset-track-analysis-tab-body) {
+    min-height: 12rem;
+  }
+}
+
+
+.asset-track-upgrade-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2) var(--size-4-4);
+}
+
+.asset-track-month-inline-status .asset-track-status.asset-track-status-inline {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}

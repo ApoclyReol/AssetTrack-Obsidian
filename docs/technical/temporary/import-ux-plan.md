@@ -62,4 +62,4 @@ v1.9.0 发布构建的 `build/main.js` 为 1,553,967 bytes。v1.9.0 真实 Obsid
 
 ## 人工验收入口
 
-逐项测试请使用 [ux-test-checklist.md](./ux-test-checklist.md)。警告判定审计见 [transaction-warning-audit.md](./transaction-warning-audit.md)。清单中的 C-03 标记为“暂缓”是预期结果，不是漏改；T-07 需要在完成一次导入后、尚未重新打开插件的同一会话中验证。
+逐项测试请使用 [ux-test-checklist.md](ux-test-checklist.md)。警告判定审计见 [transaction-warning-audit.md](transaction-warning-audit.md)。清单中的 C-03 标记为“暂缓”是预期结果，不是漏改；T-07 需要在完成一次导入后、尚未重新打开插件的同一会话中验证。

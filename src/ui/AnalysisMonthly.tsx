@@ -1,313 +1,60 @@
-import { CategoryDimensionPanel, DimensionPanel } from "./AnalysisDimensions";
-import {
-  Bar,
-  ComposedChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis
-} from "recharts";
-import type {
-  InvestmentAccountAnalysis
-} from "../types/configuration";
-import type {
-  MonthOverview
-} from "../types/month";
+import { useState } from "react";
+import type { MonthOverview } from "../types/month";
 import type { TransactionAnalysisDrilldown } from "../types/analysis";
-import {
-  buildAnomalyDisplayRows,
-  changeTone,
-  reconciliationTone,
-  reconciliationStatus
-} from "./analysisModel";
-import { businessLabel, displayError, t } from "../i18n";
+import { businessLabel, t } from "../i18n";
 import { money } from "../domain/moneyFormat";
-import { StaticTableHeader } from "./TablePrimitives";
-import {
-  Cards,
-  ChartPanel,
-  ComparisonBarLabel,
-  ComparisonCategoryTick,
-  Empty,
-  type LoadState,
-  percent,
-  PURPLE,
-  signed,
-  tooltipMoney
-} from "./AnalysisPrimitives";
+import { reconciliationStatus, reconciliationTone } from "./analysisModel";
+import { Cards, Empty, percent, signed, type LoadState } from "./AnalysisPrimitives";
+import { SpendingAnalysis } from "./AnalysisDimensions";
 
-export function MonthlyAnalysis({
-  month,
-  state,
-  reconciliationTolerance,
-  onOpenTransactions
-}: {
+export function MonthlyAnalysis({ month, state, reconciliationTolerance, onOpenTransactions }: {
   month: string;
   state: LoadState<MonthOverview>;
   reconciliationTolerance: number;
   onOpenTransactions?: (drilldown?: TransactionAnalysisDrilldown) => void;
 }) {
-  if (state.kind === "loading") return <Empty text={t(`正在加载 ${month} 月度分析…`, `Loading ${month} monthly analysis…`)} />;
+  const [tab, setTab] = useState<"spending" | "income">("spending");
+  if (state.kind === "loading") return <Empty text={t("正在加载月度分析…", "Loading monthly analysis…")} />;
   if (state.kind === "error") return <Empty text={state.message} />;
   const overview = state.data;
-  if (!overview.available || !overview.metrics) return (
-    <section className="asset-track-analysis-integrity is-warning" role="status">
-      <h2>{t(`${month} 暂无完整分析数据`, `Incomplete analysis data for ${month}`)}</h2>
-      <p>{t("分析需要已保存的流水和资产快照。请先回到流水页完成导入、整理并保存。", "Analysis needs saved transactions and asset snapshots. Return to the transactions page to import, organize, and save first.")}</p>
-      {onOpenTransactions && <button type="button" onClick={() => onOpenTransactions()}>{t("返回当前月流水", "Return to this month's transactions")}</button>}
-    </section>
-  );
-  const categories = overview.category_summary ?? [];
-  const comparison = overview.category_comparison;
-  const comparisonRows = comparison?.rows ?? [];
-  const discrepancy = overview.reconciliation?.available
-    ? overview.reconciliation.discrepancy
-    : null;
-  const discrepancyStatus = reconciliationStatus(discrepancy, reconciliationTolerance);
-  const investmentAccounts: InvestmentAccountAnalysis[] = overview.investment_accounts
-    ?? (overview.investment ? [{
-      account_key: "aggregate",
-      name: t("全部理财账户", "All investment accounts"),
-      principal: overview.investment.principal,
-      market_value: overview.investment.market_value,
-      cash_balance: overview.investment.cash_balance,
-      position: overview.investment.position
-    }] : []);
-  const monthlyInvestmentGain = overview.investment?.comparison.amount_delta ?? null;
-  const reconciliationIncomplete = !overview.reconciliation?.available
-    || overview.reconciliation.theoretical.previous_cash === null;
-  return (
-    <>
-      {reconciliationIncomplete && (
-        <section className="asset-track-analysis-integrity is-warning" role="status">
-          <strong>{t("数据完整性提示", "Data integrity check")}</strong>
-          <p>{t("当前月度指标可以查看，但缺少上月现金或资产快照，因此对账差额和部分环比结果不可比较。下一步请补充资产账户或创建前置月份。", "Monthly metrics are available, but the previous cash or asset snapshot is missing. Reconciliation and some comparisons cannot be computed. Complete asset accounts or create the preceding month next.")}</p>
-          {onOpenTransactions && <button type="button" onClick={() => onOpenTransactions()}>{t("去补充资产和流水", "Complete assets and transactions")}</button>}
-        </section>
-      )}
-      <Cards items={[
-        { label: t("收入", "Income"), value: money(overview.metrics.total_income), tone: "inflow" },
-        { label: t("净支出", "Net expense"), value: money(overview.metrics.total_expense), tone: "outflow" },
-        {
-          label: t("储蓄", "Savings"),
-          value: money(overview.metrics.surplus),
-          tone: overview.metrics.surplus >= 0 ? "inflow" : "outflow"
-        },
-        {
-          label: t("储蓄率", "Savings rate"),
-          value: overview.metrics.savings_rate === null
-            ? t("不可计算", "Unavailable")
-            : percent(overview.metrics.savings_rate),
-          tone: overview.metrics.savings_rate === null
-            ? undefined
-            : overview.metrics.savings_rate >= 0
-              ? "inflow"
-              : "outflow"
-        },
-        { label: t("总资产", "Total assets"), value: money(overview.metrics.total_assets) },
-        { label: t("市场净资产", "Market net assets"), value: money(overview.metrics.market_net_assets) },
-        {
-          label: t("资产环比", "Asset change"),
-          value: overview.metrics.asset_delta === null
-            ? t("不可比较", "Unavailable")
-            : money(overview.metrics.asset_delta),
-          tone: changeTone(overview.metrics.asset_delta)
-        },
-        {
-          label: t("对账差额", "Reconciliation difference"),
-          value: overview.reconciliation?.available
-            ? money(overview.reconciliation.discrepancy)
-            : t("不可比较", "Unavailable"),
-          tone: reconciliationTone(discrepancy, reconciliationTolerance),
-          suffix: discrepancyStatus ? businessLabel(discrepancyStatus) : undefined
-        }
-      ]} />
-      <div className="asset-track-analysis-grid">
-        <ChartPanel title={t("现金账户", "Cash accounts")}>
-          <div className="asset-track-analysis-list">
-            {(overview.cash_accounts ?? []).map((row) => (
-              <div key={row.account}><span>{row.account}</span><strong>{money(row.balance)}</strong></div>
-            ))}
-            <div><span>{t("现金合计", "Total cash")}</span><strong>{money(overview.cash_total)}</strong></div>
-          </div>
-        </ChartPanel>
-        <ChartPanel title={t("理财状态", "Investment status")}>
-          {investmentAccounts.length ? <>
-            <div className="asset-track-analysis-list">
-              <div><span>{t("组合月收益", "Portfolio monthly gain")}</span>
-                <strong>{monthlyInvestmentGain === null
-                  ? t("缺少可比较的月末快照", "Comparable balances are unavailable")
-                  : signed(monthlyInvestmentGain, money)}</strong>
-              </div>
-            </div>
-            {investmentAccounts.map(account => <section className="asset-track-investment-account" key={account.account_key}>
-              <h3 className="asset-track-investment-account-heading">{account.name}</h3>
-              <div className="asset-track-analysis-list">
-                <div><span>{t("本金", "Principal")}</span><strong>{money(account.principal)}</strong></div>
-                <div><span>{t("市值", "Market value")}</span><strong>{money(account.market_value)}</strong></div>
-                <div><span>{t("账户内现金", "Account cash")}</span><strong>{money(account.cash_balance)}</strong></div>
-              </div>
-            </section>)}
-          </> : <Empty text={t("暂无理财账户。", "No investment accounts.")} />}
-        </ChartPanel>
-      </div>
-      <div className="asset-track-analysis-grid is-three asset-track-dimension-grid">
-        <DimensionPanel title={t("标签", "Tags")} rows={(overview.tag_summary ?? []).map((row) => ({
-          name: row.tag,
-          amount: row.amount,
-          count: row.transaction_count,
-          categories: row.categories,
-          drilldown: { dimension: "tag", key: row.tag_key, label: row.tag, months: [month] }
-        }))} note={t("同一笔流水可计入多个标签，标签金额不能相加。", "A transaction can appear in multiple tags; tag amounts must not be added together.")} onOpenTransactions={onOpenTransactions} />
-        <DimensionPanel title={t("属性", "Attributes")} rows={(overview.attribute_summary ?? []).map((row) => ({
-          name: `${row.group} · ${row.attribute}`,
-          amount: row.amount,
-          count: row.transaction_count,
-          drilldown: { dimension: "attribute", key: row.attribute_key, label: `${row.group} · ${row.attribute}`, months: [month] }
-        }))} onOpenTransactions={onOpenTransactions} />
-        <CategoryDimensionPanel
-          title={t("分类", "Categories")}
-          data={categories.map((row) => ({ name: row.category, value: row.amount, months: [month] }))}
-          onOpenTransactions={onOpenTransactions}
-        />
-      </div>
-      <ChartPanel title={t(`分类与上月对比${comparison?.previous_month ? `（${comparison.previous_month}）` : ""}`, `Category comparison with previous month${comparison?.previous_month ? ` (${comparison.previous_month})` : ""}`)}>
-        {comparison?.available && comparisonRows.length ? (
-          <ResponsiveContainer width="100%" height={Math.max(300, comparisonRows.length * 48)}>
-            <ComposedChart
-              layout="vertical"
-              data={comparisonRows}
-              margin={{ top: 8, right: 150, bottom: 8, left: 12 }}
-            >
-              <XAxis type="number" hide />
-              <YAxis
-                type="category"
-                dataKey="category"
-                width={190}
-                tick={<ComparisonCategoryTick rows={comparisonRows} />}
-              />
-              <Tooltip formatter={tooltipMoney} />
-              <Bar
-                dataKey="previous"
-                name={t("上月", "Previous month")}
-                fill="var(--text-faint)"
-                label={
-                  <ComparisonBarLabel
-                    prefix={t("上月", "Previous")}
-                    color="var(--text-muted)"
-                  />
-                }
-              />
-              <Bar
-                dataKey="current"
-                name={t("本月", "Current month")}
-                fill={PURPLE}
-                label={
-                  <ComparisonBarLabel
-                    prefix={t("本月", "Current")}
-                    color="var(--text-normal)"
-                  />
-                }
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        ) : <Empty text={t("严格上一个自然月没有可比较数据。", "The immediately preceding calendar month has no comparable data.")} />}
-      </ChartPanel>
-      <div className="asset-track-analysis-grid asset-track-anomaly-grid">
-        <BigTicketPanel rows={overview.big_tickets ?? []} />
-        <AnomalyPanel anomalies={overview.anomalies} />
-        <IncomePanel rows={overview.income_transactions ?? []} />
-      </div>
-    </>
-  );
-}
-
-function BigTicketPanel({
-  rows
-}: {
-  rows: Array<{ product: string; category: string; amount: number }>;
-}) {
-  return (
-    <ChartPanel title={t("大额支出", "Large expenses")} className="asset-track-big-ticket-panel">
-      {rows.length ? (
-        <div className="asset-track-table-scroll">
-          <table className="asset-track-analysis-big-ticket-table">
-            <thead>
-              <tr><StaticTableHeader label={t("商品", "Item")} /><StaticTableHeader label={t("金额", "Amount")} className="asset-track-amount-column" /></tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => (
-                <tr key={`${row.product}-${index}`}>
-                  <td>{row.product || t("未填写商品", "Item not specified")}</td>
-                  <td className="asset-track-amount-cell">{money(row.amount)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : <Empty text={t("暂无记录。", "No records.")} />}
-    </ChartPanel>
-  );
-}
-
-function AnomalyPanel({
-  anomalies
-}: {
-  anomalies: MonthOverview["anomalies"];
-}) {
-  const rows = buildAnomalyDisplayRows(anomalies);
-  return (
-    <ChartPanel title={t("异常与变化", "Anomalies and changes")} className="asset-track-anomaly-panel">
-      {rows.length ? (
-        <>
-          <div className="asset-track-table-scroll">
-            <table className="asset-track-analysis-anomaly-table">
-            <thead>
-              <tr>
-                <StaticTableHeader label={t("分类", "Category")} />
-                <StaticTableHeader label={t("异常情况", "Anomaly")} />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.category}>
-                  <td>{row.category}</td>
-                  <td>{displayError(row.situation)}</td>
-                </tr>
-              ))}
-            </tbody>
-            </table>
-          </div>
-        </>
-      ) : <Empty text={t("暂无达到阈值的异常变化。", "No anomalous changes reached the threshold.")} />}
-    </ChartPanel>
-  );
-}
-
-function IncomePanel({ rows }: { rows: NonNullable<MonthOverview["income_transactions"]> }) {
-  return <ChartPanel title={t("收入分析", "Income analysis")} className="asset-track-income-panel">
-    {rows.length ? <>
-      <div className="asset-track-table-scroll">
-        <table className="asset-track-analysis-income-table">
-          <thead><tr>
-            <StaticTableHeader label={t("日期", "Date")} className="asset-track-date-column" />
-            <StaticTableHeader label={t("商品", "Item")} />
-            <StaticTableHeader label={t("交易对手", "Counterparty")} />
-            <StaticTableHeader label={t("分类", "Category")} />
-            <StaticTableHeader label={t("金额", "Amount")} className="asset-track-amount-column" />
-          </tr></thead>
-          <tbody>{rows.map((row, index) => <tr key={row.id ?? `${row.transaction_date}-${index}`}>
-            <td className="asset-track-date-cell">{row.transaction_date}</td>
-            <td>{row.product || t("未填写商品", "Item not specified")}</td>
-            <td>{row.counterparty || t("未填写交易对手", "Counterparty not specified")}</td>
-            <td>{row.category || t("未分类", "Uncategorized")}</td>
-            <td className="asset-track-amount-cell">{money(row.amount)}</td>
-          </tr>)}</tbody>
-          <tfoot><tr><th scope="row" colSpan={4}>{t("合计", "Total")}</th>
-            <td className="asset-track-amount-cell">{money(rows.reduce((sum, row) => sum + row.amount, 0))}</td>
-          </tr></tfoot>
-        </table>
-      </div>
-    </> : <Empty text={t("本月没有收入流水。", "No income transactions this month.")} />}
-  </ChartPanel>;
+  const metrics = overview.metrics;
+  if (!overview.available || !metrics) return <section className="asset-track-analysis-integrity is-warning" role="status">
+    <h3>{t("暂无可分析数据", "No data available for analysis")}</h3>
+    <p>{t("请先保存该月的流水和资产数据。", "Save this month’s transactions and asset balances first.")}</p>
+    {onOpenTransactions && <button type="button" onClick={() => onOpenTransactions()}>{t("返回当前月流水", "Return to this month’s transactions")}</button>}
+  </section>;
+  const discrepancy = overview.reconciliation?.discrepancy ?? null;
+  const status = reconciliationStatus(discrepancy, reconciliationTolerance);
+  const investment = overview.investment;
+  return <>
+    <Cards items={[
+      { label: t("收入", "Income"), value: money(metrics.total_income), tone: "inflow" },
+      { label: t("净支出", "Net expense"), value: money(metrics.total_expense), tone: "outflow" },
+      { label: t("储蓄率", "Savings rate"), value: metrics.savings_rate === null ? "—" : percent(metrics.savings_rate),
+        hint: t(`储蓄 ${money(metrics.surplus)}`, `Savings ${money(metrics.surplus)}`) },
+      { label: t("市场净资产", "Market net assets"), value: money(metrics.market_net_assets),
+        hint: t(`总资产 ${money(metrics.total_assets)} · 现金 ${money(overview.cash_total)} · 环比 ${signed(metrics.asset_delta, money)}`,
+          `Total assets ${money(metrics.total_assets)} · Cash ${money(overview.cash_total)} · Change ${signed(metrics.asset_delta, money)}`),
+        title: overview.cash_accounts?.map((account) => `${account.account} ${money(account.balance)}`).join("\n") },
+      { label: t("理财市值", "Investment market value"), value: money(investment?.market_value),
+        hint: investment ? t(
+          `本金 ${money(investment.principal)} · 账户现金 ${money(investment.cash_balance)} · 组合月收益 ${signed(investment.comparison.amount_delta, money)}`,
+          `Principal ${money(investment.principal)} · Account cash ${money(investment.cash_balance)} · Monthly gain ${signed(investment.comparison.amount_delta, money)}`
+        ) : undefined,
+        title: overview.investment_accounts?.map((account) => t(
+          `${account.name} · 本金 ${money(account.principal)} · 市值 ${money(account.market_value)} · 现金 ${money(account.cash_balance)}`,
+          `${account.name} · Principal ${money(account.principal)} · Market value ${money(account.market_value)} · Cash ${money(account.cash_balance)}`
+        )).join("\n") },
+      { label: t("对账状态", "Reconciliation"), value: status ? businessLabel(status) : t("不可比较", "Unavailable"),
+        hint: discrepancy === null ? overview.reconciliation?.explanation?.summary : t(`差额 ${money(discrepancy)}`, `Difference ${money(discrepancy)}`),
+        tone: reconciliationTone(discrepancy, reconciliationTolerance) }
+    ]} />
+    <nav className="asset-track-analysis-tabs asset-track-analysis-page-tabs" aria-label={t("月度分析内容", "Monthly analysis view")}>
+      <button type="button" aria-pressed={tab === "spending"} onClick={() => setTab("spending")}>{t("消费分析", "Spending analysis")}</button>
+      <button type="button" aria-pressed={tab === "income"} onClick={() => setTab("income")}>{t("收入分析", "Income analysis")}</button>
+    </nav>
+    {tab === "income"
+      ? <SpendingAnalysis key="income" flow="income" comparison={overview.income_comparison} months={[month]} onOpenTransactions={onOpenTransactions} />
+      : <SpendingAnalysis key="spending" comparison={overview.spending_comparison} months={[month]} onOpenTransactions={onOpenTransactions} />}
+  </>;
 }

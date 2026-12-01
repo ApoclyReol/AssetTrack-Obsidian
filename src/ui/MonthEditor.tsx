@@ -506,7 +506,7 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   />;
   const sectionStatus = activeSection === "transactions"
     ? (importBusy.current || state.kind === "error" ? <Status state={state} /> : undefined)
-    : activeSection ? <Status state={state} /> : statusBar;
+    : activeSection ? <Status state={state} inline /> : statusBar;
 
   return (
     <main className={activeSection === "transactions" || activeSection === "fixed_assets"
