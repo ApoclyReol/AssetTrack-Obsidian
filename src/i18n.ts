@@ -32,6 +32,10 @@ export const BUSINESS_VALUE_EN: Readonly<Record<string, string>> = {
   "代付": "Paid on behalf",
   "加仓": "Investment contribution",
   "提现": "Investment withdrawal",
+  "借入": "Borrowed",
+  "借出": "Lent",
+  "偿还": "Repayment",
+  "收回": "Recovery",
   "忽略": "Ignore",
   "必要": "Essential",
   "可控": "Discretionary",
@@ -218,6 +222,28 @@ function structuredErrorText(
         chinese: "流水编号无效、重复，或不属于当前月份。",
         english: "A transaction ID is invalid, duplicated, or does not belong to the current month."
       };
+    case "transaction.single_invalid":
+      return { chinese: "请选择有效类型并填写正金额，最多两位小数。", english: "Choose a valid type and enter a positive amount with up to two decimal places." };
+    case "transaction.single_date":
+      return { chinese: "请选择当前月份内的流水日期。", english: "Choose a transaction date within the current month." };
+    case "transaction.project_name_required":
+      return { chinese: "请输入有效的项目名称。", english: "Enter a valid project name." };
+    case "transaction.project_category_invalid":
+      return { chinese: "请选择适用于这组流水的启用分类。", english: "Choose an active category for this group." };
+    case "debt.ledger.date":
+      return { chinese: "请选择本月日期，且偿还或收回日期不能早于借款日期。", english: "Choose a date this month, on or after the loan date for settlements." };
+    case "debt.ledger.amount":
+      return { chinese: "请填写正金额，最多两位小数。", english: "Enter a positive amount with up to two decimal places." };
+    case "debt.ledger.counterparty":
+      return { chinese: "请填写借款对方。", english: "Enter the loan counterparty." };
+    case "debt.ledger.direction":
+      return { chinese: "请选择借入或借出。", english: "Choose borrowed or lent." };
+    case "debt.ledger.not_found":
+      return { chinese: "找不到这笔借款，或借款不属于当前月份。", english: "The loan could not be found or originated in another month." };
+    case "debt.ledger.overpayment":
+      return { chinese: "金额超过实际未结余额，请核对其他月份的偿还或收回记录。", english: "The amount exceeds the actual outstanding balance. Check settlements in other months." };
+    case "debt.ledger.has_history":
+      return { chinese: "该借款已有结清记录，只能修改说明。", english: "This loan has settlement history and only its description can be edited." };
     case "fixed_asset.name_required":
       return {
         chinese: `第 ${paramText(params, "row")} 行的资产名称不能为空。`,

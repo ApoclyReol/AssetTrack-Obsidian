@@ -477,7 +477,6 @@ it("derives partial-coverage suggestions only from unmatched transactions", asyn
 it("enforces one rule per normalized condition at the database boundary", async () => {
     const { manager, repository } = fixture();
     const food = categoryKey("餐饮基础");
-    const quality = categoryKey("餐饮改善");
     await repository.saveMonth(
       "2026-01",
       0,
@@ -510,15 +509,14 @@ it("enforces one rule per normalized condition at the database boundary", async 
     const db = manager.connection();
     const insert = db.prepare(`
       INSERT INTO auto_rules
-        (transaction_type,counterparty,product,category_key,category)
-      VALUES (?,?,?,?,?)
+        (transaction_type,keyword,category_key)
+      VALUES (?,?,?)
     `);
-    insert.run("支出", "商户甲", "拿铁", food, "餐饮基础");
-    expect(() => insert.run("支出", "商户甲", "拿铁", food, "餐饮基础"))
+    insert.run("支出", '商品:"拿铁" AND 交易对方:"商户甲"', food);
+    expect(() => insert.run("支出", '商品:"拿铁" AND 交易对方:"商户甲"', food))
       .toThrow(/UNIQUE constraint failed/);
-    expect(() => insert.run("支出", "商户甲", "拿铁", quality, "餐饮改善"))
-      .toThrow(/UNIQUE constraint failed/);
-    insert.run("支出", "商户乙", "水果", food, "餐饮基础");
+
+    insert.run("支出", '商品:"水果" AND 交易对方:"商户乙"', food);
     const insights = repository.ruleWorkspaceAnalytics();
     expect(insights.summary).toMatchObject({
       rule_conflict_groups: 0,

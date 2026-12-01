@@ -21,17 +21,15 @@ async function monthWithPrices(prices: number[]) {
 }
 
 describe("amount range persistence and read models", () => {
-  it("persists the blank-rewrite policy and applies it consistently in repository previews", async () => {
+  it("preserves original fields and applies the unified name in rule previews", async () => {
     const { repository, month, manager } = await monthWithPrices([2, 3]);
-    const saved = await repository.saveRules(repository.rules().revision, [{ ...base, rewrite_merchant: "", rewrite_product: "", rewrite_empty_mode: "clear" }]);
+    await repository.saveRules(repository.rules().revision, [{ ...base, keyword: "平台", rewrite_product: "统一商品" }]);
     manager.close(); manager.open();
-    expect(repository.ruleWorkspaceShell().rules[0].rewrite_empty_mode).toBe("clear");
-    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows.every((row) => row.product === "" && row.counterparty === "")).toBe(true);
-    const preserved = await repository.saveRules(saved.revision, [{ ...saved.rows[0], rewrite_empty_mode: "preserve" }]);
-    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows.map((row) => row.product)).toEqual(["订单0", "订单1"]);
-    await expect(repository.saveRules(preserved.revision, [{ ...preserved.rows[0], rewrite_empty_mode: "invalid" }]))
-      .rejects.toMatchObject({ code: "rule.definition_invalid" });
-    expect(repository.ruleWorkspaceShell().rules[0].rewrite_empty_mode).toBe("preserve");
+    expect(repository.ruleWorkspaceShell().rules[0]).toMatchObject({ keyword: "平台", rewrite_product: "统一商品" });
+    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows).toMatchObject([
+      { product: "订单0", counterparty: "平台", unified_product_name: "统一商品" },
+      { product: "订单1", counterparty: "平台", unified_product_name: "统一商品" }
+    ]);
   });
   it("rejects malformed endpoint flags before they can be coerced into booleans", async () => {
     const { repository } = fixture();
@@ -55,11 +53,11 @@ describe("amount range persistence and read models", () => {
     manager.close(); manager.open();
     const shell = repository.ruleWorkspaceShell();
     expect(shell.rules).toEqual(expect.arrayContaining([
-      expect.objectContaining({ match_amount_max_minor: 200, match_amount_max_exclusive: true }),
+      expect.objectContaining({ match_amount_max_minor: 199, match_amount_max_exclusive: false }),
       expect.objectContaining({ match_amount_min_minor: 200, match_amount_max_minor: 5000 }),
       expect.objectContaining({ match_amount_min_minor: 10000, match_amount_max_minor: null })
     ]));
-    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows.map((row) => row.product))
+    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows.map((row) => row.unified_product_name ?? row.product))
       .toEqual(["小额", "常规", "常规", "订单3", "订单4", "大额"]);
   });
 
@@ -72,28 +70,21 @@ describe("amount range persistence and read models", () => {
     expect(repository.rules().revision).toBe(saved.revision);
     const exact = { ...base, match_amount_minor: 200, rewrite_product: "特殊价格" };
     await repository.saveRules(saved.revision, [...saved.rows, exact]);
-    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows.map((row) => row.product)).toEqual(["特殊价格", "会员", "会员"]);
+    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows.map((row) => row.unified_product_name)).toEqual(["特殊价格", "会员", "会员"]);
     expect(repository.ruleImpactPreview({ ...range, id: Number(saved.rows[0].id) })).toMatchObject({ transaction_count: 3, higher_priority_rule_count: 1 });
   });
 
   it("enforces canonical uniqueness and rejects malformed ranges in SQLite", () => {
     const { manager } = fixture();
     const db = manager.open();
-    const insert = db.prepare(`INSERT INTO auto_rules(transaction_type,match_scope,counterparty,category_key,category,
-      match_amount_minor,match_amount_min_minor,match_amount_max_minor,match_amount_min_exclusive,match_amount_max_exclusive)
-      VALUES ('支出','merchant','平台',?,'订阅服务',?,?,?,?,?)`);
-    const run = (exact: number | null, min: number | null, max: number | null, openMin = 0, openMax = 0) =>
-      insert.run(base.category_key, exact, min, max, openMin, openMax);
-    run(null, null, 200, 0, 1);
-    expect(() => run(null, null, 199)).toThrow();
-    expect(() => run(199, null, 200)).toThrow();
-    expect(() => run(null, 200, 200, 1)).toThrow();
-    expect(() => run(null, 200, 100)).toThrow();
-    expect(() => run(null, null, 200, 1)).toThrow();
-    expect(() => run(null, 2.5, 200)).toThrow();
-    expect(() => run(null, Number.MAX_SAFE_INTEGER, null, 1)).toThrow();
-    run(null, 200, 200);
-    expect(() => run(200, null, null)).toThrow();
+    const insert = db.prepare(`INSERT INTO auto_rules(transaction_type,keyword,category_key,min_minor,max_minor)
+      VALUES ('支出','平台',?,?,?)`);
+    insert.run(base.category_key, 0, 199);
+    expect(() => insert.run(base.category_key, 0, 199)).toThrow();
+    expect(() => insert.run(base.category_key, 200, 100)).toThrow();
+    expect(() => insert.run(base.category_key, 2.5, 200)).toThrow();
+    expect(() => insert.run(base.category_key, 100, Number.MAX_SAFE_INTEGER + 1)).toThrow();
+    insert.run(base.category_key, 200, 200);
   });
 
   it("merges differing amounts selected by one range and treats the total as an ordinary amount", async () => {

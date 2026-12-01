@@ -253,12 +253,11 @@ it("keeps category backfill preview available when rule uniqueness is enforced",
     );
     const insert = manager.connection().prepare(`
       INSERT INTO auto_rules
-        (transaction_type,counterparty,product,category_key,category)
-      VALUES (?,?,?,?,?)
+        (transaction_type,keyword,category_key)
+      VALUES (?,?,?)
     `);
-    insert.run("支出", "商户甲", "拿铁", food, "餐饮基础");
-    expect(() => insert.run("支出", "商户甲", "拿铁", quality, "餐饮改善"))
-      .toThrow(/UNIQUE constraint failed/);
+    insert.run("支出", '商品:"拿铁" AND 交易对方:"商户甲"', food);
+
     const preview = repository.previewCategoryBackfill({
       transaction_ids: [saved.transactions[0].id!],
       target_category_key: quality
@@ -303,10 +302,10 @@ it("previews and atomically renames selected saved product variants", async () =
     const ids = [january.transactions[0].id!, february.transactions[0].id!];
     const ruleInsert = manager.connection().prepare(`
       INSERT INTO auto_rules
-        (transaction_type,counterparty,product,category_key,category)
-      VALUES (?,?,?,?,?)
+        (transaction_type,keyword,category_key)
+      VALUES (?,?,?)
     `);
-    ruleInsert.run("支出", "商户甲", "拿铁大杯", food, "餐饮基础");
+    ruleInsert.run("支出", '商品:"拿铁大杯" AND 交易对方:"商户甲"', food);
     const preview = repository.previewProductRename({
       transaction_ids: ids,
       target_product: "拿铁"
@@ -333,11 +332,11 @@ it("previews and atomically renames selected saved product variants", async () =
       id: ids[0], product: "拿铁", category_key: food, amount: 20
     });
     expect(repository.rules().rows).toEqual(expect.arrayContaining([
-      expect.objectContaining({ counterparty: "", product: "拿铁大杯", category_key: food })
+      expect.objectContaining({ counterparty: "商户甲", keyword: '商品:"拿铁大杯" AND 交易对方:"商户甲"', category_key: food })
     ]));
     expect(manager.connection().prepare(
-      "SELECT counterparty FROM auto_rules WHERE product=?"
-    ).get("拿铁大杯")).toMatchObject({ counterparty: "商户甲" });
+      "SELECT keyword FROM auto_rules WHERE keyword=?"
+    ).get('商品:"拿铁大杯" AND 交易对方:"商户甲"')).toMatchObject({ keyword: '商品:"拿铁大杯" AND 交易对方:"商户甲"' });
     const counterpartyPreview = repository.previewCounterpartyRename({
       transaction_ids: ids,
       target_counterparty: "商户甲统一"

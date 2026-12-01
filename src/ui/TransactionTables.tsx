@@ -392,7 +392,6 @@ export function TransactionTable({
   categories,
   tags = [],
   loadTags,
-  investmentAccounts = [],
   issues = [],
   onUpdate,
   onDelete,
@@ -430,7 +429,7 @@ export function TransactionTable({
   const columns: Array<[string, string]> = usesInvestmentAccount
     ? [
       ["transaction_date", t("日期", "Date")],
-      ["account_key", t("账户", "Account")],
+      ["product", t("说明", "Description")],
       ["amount", t("金额", "Amount")]
     ]
     : [
@@ -608,24 +607,7 @@ export function TransactionTable({
                   value={row.transaction_date}
                   onChange={(event) => onUpdate(originalIndex, "transaction_date", event.target.value)}
                 />
-                {usesInvestmentAccount && (
-                  <select
-                    aria-label={t(`${title}第 ${blockNumber} 行账户`, `${displayTitle} row ${blockNumber} account`)}
-                    aria-invalid={Boolean(fieldIssueTitle(rowIssues, "account_key"))}
-                    title={fieldIssueTitle(rowIssues, "account_key")}
-                    value={row.account_key ?? ""}
-                    onChange={(event) => onUpdate(originalIndex, "account_key", event.target.value)}
-                  >
-                    <option value="">{t("请选择账户", "Select account")}</option>
-                    {investmentAccounts
-                      .filter((account) => account.is_active || account.account_key === row.account_key)
-                      .map((account) => (
-                        <option key={account.account_key} value={account.account_key}>
-                          {account.name ?? account.account_key}
-                        </option>
-                      ))}
-                  </select>
-                )}
+                {usesInvestmentAccount && <span>{row.product || displayTitle}</span>}
                 {!usesInvestmentAccount && showSecondaryFields && <input
                   aria-label={t(`${title}第 ${blockNumber} 行交易对手`, `${displayTitle} row ${blockNumber} counterparty`)}
                   aria-invalid={Boolean(fieldIssueTitle(rowIssues, "counterparty"))}
@@ -796,7 +778,7 @@ export function TransactionSummaryTable({
                     {businessLabel(group.type)}
                   </td>
                   <td title={group.variants.join("、")}>
-                    <input
+                    {group.indexes.some(index => rows[index].unified_product_name) ? <strong>{group.label}</strong> : <input
                       className="asset-track-summary-group-input"
                       value={group.label}
                       aria-label={t(
@@ -812,7 +794,7 @@ export function TransactionSummaryTable({
                           );
                         }
                       }}
-                    />
+                    />}
                   </td>
                   <td className="asset-track-count-cell">{group.count}</td>
                   <td className="asset-track-amount-cell">{money(Math.abs(group.amount))}</td>
@@ -820,6 +802,14 @@ export function TransactionSummaryTable({
                     <td className="asset-track-summary-category-cell">
                       {transactionTypeUsesCategory(group.type) && (
                         <>
+                          {group.uncategorizedCount === group.count && onUpdateGroup
+                            ? <select aria-label={t(`设置${group.label}分类`, `Category for ${group.label}`)} value=""
+                                onChange={event => onUpdateGroup(group.indexes, "category_key", event.target.value)}>
+                                <option value="">{t("选择分类", "Choose category")}</option>
+                                {categories.filter(category => category.is_active
+                                  && category.transaction_type === (group.type === "收入" ? "收入" : "支出"))
+                                  .map(category => <option key={category.category_key} value={category.category_key}>{category.name}</option>)}
+                              </select> : null}
                           <span className="asset-track-summary-category-label">
                             {summaryCategoryLabels(group).map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}
                           </span>
@@ -1029,7 +1019,7 @@ export function FixedAssetTable({
     pendingFocusKey.current = null;
   }, [rows, sorted]);
   return (
-    <Section title={hideTitle ? undefined : t(`固定资产（${rows.length} 项）`, `Fixed assets (${rows.length})`)}>
+    <Section className="asset-track-scroll-panel" title={hideTitle ? undefined : t(`固定资产（${rows.length} 项）`, `Fixed assets (${rows.length})`)}>
       <div ref={tableScrollRef} className="asset-track-table-scroll">
         <table className="asset-track-fixed-assets-table">
           <thead>

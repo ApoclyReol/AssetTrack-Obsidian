@@ -1,3 +1,4 @@
+import { compileKeyword } from "../domain/keywords";
 import { readRuleRewriteMode } from "../domain/ruleRewrites";
 import { readRuleAmountFields } from "../domain/ruleAmounts";
 import {
@@ -17,6 +18,7 @@ function toRuleRow(row: Row): RuleRow & { id: number } {
   const matchScope = text(row.match_scope) as RuleRow["match_scope"];
   return {
     id: Number(row.id),
+    keyword: text(row.keyword),
     ...readRuleAmountFields(row),
     transaction_type: text(row.transaction_type),
     match_scope: matchScope,
@@ -137,7 +139,13 @@ export function buildRuleReport(
     revision,
     rows: raw.map((row, index) => {
       const definition = definitions[index];
-      const summary = transactionSummary(transactionsForRule(transactionIndex, definition).filter((row) => matchesRuleAmount(definition, row.amount)));
+      const expression = definition.keyword ? compileKeyword(definition.keyword) : null;
+      const eligible = expression
+        ? "score" in expression ? transactions.filter((row) => text(row.type) === definition.transaction_type
+          && expression.score({ product: text(row.product), counterparty: text(row.counterparty),
+            unified_product_name: text(row.unified_product_name) }) !== null) : []
+        : transactionsForRule(transactionIndex, definition);
+      const summary = transactionSummary(eligible.filter((row) => matchesRuleAmount(definition, row.amount)));
       const id = Number(row.id);
       return {
         ...row,

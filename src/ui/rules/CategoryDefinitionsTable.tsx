@@ -84,7 +84,7 @@ export function CategoryDefinitionsTable({
   const editingBusy = saveBlocked || saveState.kind === "pending";
   const categoryView = sortRows(categories, sort, (row, key) => row[key as keyof CategoryDefinition]);
 
-  return <Section>
+  return <Section className="asset-track-scroll-panel asset-track-category-panel" title={t("分类定义", "Category definitions")}>
     {categoryView.length === 0 ? <EmptyState text={t("尚无分类定义。", "No category definitions yet.")} /> : <div className="asset-track-table-scroll asset-track-responsive-scroll asset-track-rule-table-scroll">
       <table className="asset-track-category-table"><thead><tr>{[
         ["name", t("名称", "Name")], ["description", t("定义说明", "Description")], ["transaction_type", t("收支", "Type")], ["color", t("颜色", "Color")]

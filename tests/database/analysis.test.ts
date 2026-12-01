@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryKey } from "../../src/database/schema";
+import { CURRENT_SCHEMA_VERSION, categoryKey } from "../../src/database/schema";
 import { fixture } from "./databaseTestFixtures";
 
 describe("database read windows", () => {
@@ -403,7 +403,7 @@ it("matches the synthetic cross-month financial baseline", async () => {
     expect(repository.monthOverview("2026-01")).toEqual(fullMonth.overview);
   });
 
-it("tracks investment flows and month-over-month returns per investment account", async () => {
+it("tracks positions by account and monthly gain for the whole portfolio", async () => {
     const { manager, repository } = fixture();
     manager.connection().prepare(`
       INSERT INTO account_definitions
@@ -452,42 +452,14 @@ it("tracks investment flows and month-over-month returns per investment account"
       []
     );
 
-    expect((await repository.getMonth("2026-01")).overview.investment_accounts).toMatchObject([
-      {
-        account_key: "investment-default",
-        name: "默认理财账户",
-        principal: 150,
-        deposit: 50,
-        withdraw: 0,
-        position: 172,
-        profit: 22,
-        roi_percent: 22,
-        comparison: {
-          previous_position: 120,
-          amount_delta: 2,
-          percent_delta: 1.7,
-          previous_roi_percent: 20,
-          roi_delta_percent: 2
-        }
-      },
-      {
-        account_key: "investment-b",
-        name: "券商 B",
-        principal: 180,
-        deposit: 0,
-        withdraw: 20,
-        position: 196,
-        profit: 16,
-        roi_percent: 8,
-        comparison: {
-          previous_position: 215,
-          amount_delta: 1,
-          percent_delta: 0.5,
-          previous_roi_percent: 7.5,
-          roi_delta_percent: 0.5
-        }
-      }
+    const overview = (await repository.getMonth("2026-01")).overview;
+    expect(overview.investment_accounts).toMatchObject([
+      { account_key: "investment-default", principal: 150, position: 172 },
+      { account_key: "investment-b", principal: 180, position: 196 }
     ]);
+    expect(overview.investment_accounts?.[0]).not.toHaveProperty("roi_percent");
+    expect(overview.investment?.comparison).toMatchObject({ previous_position: 335, amount_delta: 3 });
+
   });
 
 it("retains negative net category totals instead of dropping them", async () => {
@@ -557,7 +529,7 @@ it("summarizes recurring expenses by product without changing schema", async () 
       latest_amount: 20,
       last_date: "2026-01-20"
     }]);
-    expect(manager.validate(false).schema_version).toBe(13);
+    expect(manager.validate(false).schema_version).toBe(CURRENT_SCHEMA_VERSION);
   });
 
 it("matches the frozen Python obsidian-v1 golden fixture", async () => {
@@ -728,7 +700,7 @@ it("excludes draft months from analysis and current assets", async () => {
     expect(draft.overview).toMatchObject({
       available: true,
       reconciliation: {
-        available: true,
+        available: false,
         theoretical: { previous_cash: 1000 }
       }
     });

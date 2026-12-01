@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { ConfigurationEditorPort } from "../services/ports";
 import type { CategoryDefinition } from "../types/configuration";
 import type { HistoricalProductStat, SavedRule } from "../types/rules";
+import type { Transaction } from "../types/transactions";
 import { t } from "../i18n";
 import { CounterpartyRenameContent } from "./CounterpartyRenameModal";
 import { ProductRenameContent } from "./ProductRenameModal";
@@ -20,6 +21,8 @@ export interface HistoryItemEditorModalOptions {
   onSaved: () => void;
   onDataChanged: () => void;
   onCreateRule?: (rule: SavedRule) => Promise<void>;
+  rules?: SavedRule[];
+  loadSampleRows?: () => Promise<readonly Transaction[]>;
 }
 
 export function HistoryItemEditorContent({ options, hostWindow, onSwitch, onCommitted }: {
@@ -59,6 +62,8 @@ export function HistoryItemEditorContent({ options, hostWindow, onSwitch, onComm
       <h3>{t("创建匹配规则", "Create matching rule")}</h3>
       {suggestion && group.unmatched_occurrences > 0 ? <RuleCreationContent
         categories={categories}
+        rules={options.rules}
+        loadSampleRows={options.loadSampleRows}
         initial={{ transaction_type: group.transaction_type,
           match_scope: suggestion.match_scope ?? (groupBy === "counterparty" ? "merchant" : "product"),
           counterparty: suggestion.counterparty ?? (groupBy === "counterparty" ? group.product : ""),

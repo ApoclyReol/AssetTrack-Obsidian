@@ -1,22 +1,36 @@
+import { useRef, useState } from "react";
+import type { App } from "obsidian";
 import { t } from "../i18n";
+import { StatementImportModal } from "./StatementImportModal";
 
 export function EmptyMonthGuide({
+  app,
   canCreate,
-  onCreate
+  onCreate,
+  onImport
 }: {
+  app: App;
   canCreate: boolean;
   onCreate: () => void;
+  onImport?: (file: File) => Promise<void>;
 }) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
   return (
     <section className="asset-track-empty-month-guide">
       <h2>{t("从一个月度结算开始", "Start with a monthly close")}</h2>
-      <p>{t("创建月份后，按下面顺序完成一次闭环：", "After creating a month, complete the loop in this order:")}</p>
-      <ol>
-        <li>{t("导入账单并确认表头、字段和收支映射", "Import a statement and confirm its header, fields, and type mapping")}</li>
-        <li>{t("整理流水，处理异常并保存", "Organize transactions, resolve issues, and save")}</li>
-        <li>{t("补充资产账户和借款信息", "Complete asset accounts and debt information")}</li>
-        <li>{t("回到分析页检查对账和月度变化", "Return to analysis to check reconciliation and monthly changes")}</li>
-      </ol>
+      <p>{t("导入整理好的账单后，填写月末账户并查看对账。", "Import a prepared statement, then fill in account balances and check reconciliation.")}</p>
+      {onImport && <>
+        <button type="button" className="mod-cta" disabled={busy} onClick={() =>
+          new StatementImportModal(app, () => fileInput.current?.click()).open()}>{t("导入账单", "Import statement")}</button>
+        <input ref={fileInput} type="file" accept=".csv,.xlsx,.xls" hidden onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          setBusy(true);
+          void onImport(file).finally(() => setBusy(false));
+        }} />
+      </>}
       <button
         type="button"
         className="mod-cta"

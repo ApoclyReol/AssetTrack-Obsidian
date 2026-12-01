@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AssetTrack · 商品汇总样稿</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --back: #22252d; --panel: #262a33; --table-head: #2d323d; --line: #414753;
+      --button: #3b404d; --hover: #484e5c; --text: #e3e6ef; --muted: #a4abba;
+      --accent: #a786ff; --active: #7037d5; --tint: #392f51; --gold: #efb673;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--back); color: var(--text); }
+    main { width: min(1280px, calc(100% - 56px)); margin: 34px auto 60px; }
+    h1, h2 { margin: 0; }
+    h1 { font-size: 28px; color: var(--gold); }
+    h2 { font-size: 17px; font-weight: 650; }
+    button, input, select { font: inherit; }
+    button {
+      cursor: pointer; border: 1px solid transparent; color: inherit; background: var(--button);
+      border-radius: 7px; padding: 6px 12px; white-space: nowrap;
+    }
+    button:hover { background: var(--hover); }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.primary, button[aria-pressed="true"] { background: var(--active); color: #fff; }
+    button.primary:hover, button[aria-pressed="true"]:hover { background: #8146e3; }
+    .page-header, .toolbar, .header-actions, .filters, .tabs {
+      display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    }
+    .page-header, .toolbar { justify-content: space-between; }
+    .toolbar { margin: 18px 0 16px; }
+    .filters { color: var(--muted); font-size: 13px; }
+    .tabs button { min-width: 62px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+    .panel h2 { padding: 14px 16px; }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+    .summary { min-width: 830px; }
+    .summary > colgroup .type { width: 10%; }
+    .summary > colgroup .count { width: 12%; }
+    .summary > colgroup .amount { width: 14%; }
+    .summary > colgroup .category { width: 18%; }
+    .summary > colgroup .actions { width: 134px; }
+    .summary > thead { background: var(--table-head); }
+    th, td { padding: 8px 12px; vertical-align: middle; }
+    th { font-weight: 650; }
+    .summary > tbody > tr:not(.detail-host) > td { border-top: 1px solid var(--line); height: 52px; }
+    .summary > tbody > .is-open > td { background: #2e303f; }
+    th > button, th > .plain-head {
+      display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 9px; min-height: 34px;
+      text-align: inherit;
+    }
+    .sort[aria-pressed="true"] { border-color: #7057a3; background: var(--tint); color: #e0d3ff; }
+    .sort[aria-pressed="true"]:hover { background: #493962; }
+    .sort [aria-hidden] { color: var(--muted); font-size: 12px; }
+    .sort[aria-pressed="true"] [aria-hidden] { color: inherit; }
+    .plain-head { border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
+    .number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .number > button { justify-content: flex-end; }
+    .number > button span { order: -1; }
+    .center { text-align: center; }
+    .center > button, .center > .plain-head { justify-content: center; }
+    .summary > tbody > tr:not(.detail-host) > td:not(.center) { padding-inline: 21px; }
+    .summary td.category { overflow-wrap: anywhere; }
+    .item { position: relative; font-weight: 650; overflow-wrap: anywhere; }
+    .item::before { content: "▸"; position: absolute; inset-inline-start: 8px; color: var(--accent); }
+    .is-open .item::before { content: "▾"; }
+    .type-text, .subtle { color: var(--muted); }
+    .detail-host > td { padding: 0 12px 12px; background: #2e303f; }
+    .detail-frame { border: 1px solid #4a4b5e; border-radius: 8px; background: #252730; overflow: hidden; }
+    .details col.date { width: 112px; }
+    .details col.counterparty { width: 20%; }
+    .details col.category { width: 15%; }
+    .details col.amount { width: 100px; }
+    .details col.actions { width: 121px; }
+    .details thead { background: #2b2d3a; font-size: 12px; }
+    .details th, .details td { padding: 6px 8px; }
+    .details th > button, .details th > .plain-head { min-height: 28px; padding: 4px 7px; }
+    .details tbody td { height: 43px; border-top: 1px solid #383c49; }
+    .details td .edit-cell {
+      min-width: 0; max-width: 100%; border-radius: 5px; padding: 4px 6px; color: var(--text);
+      background: transparent; white-space: normal; text-align: inherit; overflow-wrap: anywhere;
+    }
+    .details td .edit-cell:hover { background: #3b364a; border-color: #63537e; }
+    .details td .edit-cell.pending { color: #f0c586; }
+    .inline-edit { background: #20212a; color: var(--text); border: 1px solid #8b70bd; border-radius: 5px; width: 100%; padding: 4px 5px; }
+    .inline-edit[type="date"] { min-width: 0; font-size: 11px; }
+    .product-cell, .row-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    .row-actions { justify-content: center; flex-wrap: nowrap; }
+    .row-actions button { font-size: 12px; padding: 4px 7px; }
+    .tag { font-size: 11px; line-height: 1.5; padding: 1px 6px; border-radius: 4px; background: #3d3451; color: #ddd0f5; white-space: nowrap; }
+    .tag.secondary { background: #2d4241; color: #b9dcd4; }
+    .pending { color: #f0c586; }
+    .empty { color: var(--muted); text-align: center; padding: 22px; }
+    dialog {
+      border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text);
+      padding: 22px; width: min(490px, calc(100% - 28px));
+    }
+    dialog::backdrop { background: #090a10b0; }
+    dialog form { margin-top: 15px; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .fields > label { display: grid; gap: 4px; }
+    .fields input:not([type="checkbox"]), .fields select {
+      width: 100%; border: 1px solid var(--line); background: var(--back); color: inherit;
+      padding: 6px 8px; border-radius: 5px;
+    }
+    .tag-options { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; }
+    .tag-options > div { display: flex; flex-wrap: wrap; gap: 10px; }
+    .tag-options label { display: inline-flex; align-items: center; gap: 4px; }
+    .tag-options legend { margin-bottom: 4px; }
+    .dialog-actions { margin-top: 18px; display: flex; justify-content: flex-end; gap: 8px; }
+    .dialog-actions .remove { margin-right: auto; color: #ffb1b8; }
+    .delete-confirm { margin-top: 12px; color: #ffb1b8; }
+    [hidden] { display: none !important; }
+    #status {
+      position: fixed; inset: auto 20px 20px auto; padding: 8px 12px; background: #363647;
+      border: 1px solid #5c5772; border-radius: 7px;
+    }
+    #status:empty { display: none; }
+    @media (max-width: 620px) {
+      main { width: calc(100% - 28px); margin-top: 18px; }
+      h1 { font-size: 24px; }
+      .header-actions, .tabs { gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <h1>流水</h1>
+      <div class="header-actions">
+        <input type="file" id="bill" accept=".csv,.xlsx,.xls" hidden>
+        <button type="button" class="primary" id="import">导入账单</button>
+        <button type="button" id="add">新增单笔</button>
+      </div>
+    </header>
+    <div class="toolbar">
+      <nav class="tabs" aria-label="流水类型">
+        <button type="button" data-tab="出账" aria-pressed="true">出账</button>
+        <button type="button" data-tab="入账" aria-pressed="false">入账</button>
+        <button type="button" data-tab="理财" aria-pressed="false">理财</button>
+      </nav>
+      <div class="filters">
+        <span id="count"></span>
+        <button type="button" id="pending" aria-pressed="false">待分类</button>
+      </div>
+    </div>
+    <section class="panel" aria-labelledby="summary-title">
+      <h2 id="summary-title">商品汇总</h2>
+      <div class="scroll">
+        <table class="summary" aria-labelledby="summary-title">
+          <colgroup><col class="type"><col><col class="count"><col class="amount"><col class="category"><col class="actions"></colgroup>
+          <thead id="summary-head"></thead>
+          <tbody id="summary-body"></tbody>
+        </table>
+      </div>
+    </section>
+    <div id="status" role="status"></div>
+  </main>
+  <dialog aria-labelledby="record-title" id="record">
+    <h2 id="record-title">编辑单笔</h2>
+    <form id="record-form">
+      <div class="fields">
+        <label>类型<select name="type" required></select></label>
+        <label>日期<input name="date" type="date" min="2026-11-01" max="2026-11-30" required></label>
+        <label>交易对方<input name="counterparty"></label>
+        <label>商品<input name="product"></label>
+        <label>分类<select name="category"></select></label>
+        <label>金额<input name="amount" type="number" min="0.01" step="0.01" required></label>
+        <fieldset class="tag-options"><legend>标签</legend><div id="tag-options"></div></fieldset>
+      </div>
+      <p class="delete-confirm" id="delete-confirm" hidden>删除这笔流水？原账单将保留。</p>
+      <div class="dialog-actions">
+        <button type="button" class="remove" id="remove">删除流水</button>
+        <button type="button" id="cancel">取消</button>
+        <button class="primary" type="submit" id="save">保存</button>
+        <button class="primary" type="button" id="confirm-delete" hidden>确认删除</button>
+      </div>
+    </form>
+  </dialog>
+  <script>
+    const $ = id => document.getElementById(id);
+    const rows = [
+      { id: 1, type: '支出', item: '奶茶咖啡', product: '冰拿铁', date: '2026-11-24', counterparty: '街角咖啡', category: '餐饮改善', amount: 19.9, tags: ['工作日', '外出'], source: 18 },
+      { id: 2, type: '支出', item: '奶茶咖啡', product: '柠檬红茶', date: '2026-11-15', counterparty: '社区茶饮', category: '餐饮改善', amount: 12, tags: ['周末'], source: 31 },
+      { id: 3, type: '支出', item: '奶茶咖啡', product: '热美式', date: '2026-11-08', counterparty: '街角咖啡', category: '餐饮改善', amount: 14, tags: [], source: 44 },
+      { id: 4, type: '支出', item: '', product: '火车票', date: '2026-11-13', counterparty: '铁路票务', category: '交通通勤', amount: 126, tags: ['出行'], source: 26 },
+      { id: 5, type: '支出', item: '', product: '水果', date: '2026-11-19', counterparty: '社区超市', category: '餐饮基础', amount: 22.8, tags: [], source: 22 },
+      { id: 6, type: '支出', item: '', product: '团购券', date: '2026-11-27', counterparty: '本地生活', category: '', amount: 9.9, tags: [], source: 8 },
+      { id: 7, type: '收入', item: '', product: '工资', date: '2026-11-20', counterparty: '单位', category: '工资', amount: 6800, tags: [] },
+      { id: 8, type: '提现', item: '', product: '理财提现', date: '2026-11-12', counterparty: '', category: '', amount: 300, tags: [] }
+    ];
+    const originals = rows.filter(row => row.source).map(row => ({ ...row }));
+    const types = { 出账: ['支出'], 入账: ['收入', '代付'], 理财: ['加仓', '提现'] };
+    const categories = ['餐饮改善', '餐饮基础', '交通通勤', '其他支出', '工资'];
+    const availableTags = ['工作日', '外出', '周末', '出行'];
+    const currency = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const money = amount => '¥' + currency.format(amount);
+    const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,
+      character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+    const total = group => group.rows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0) / 100;
+    const groupID = row => row.item ? JSON.stringify([row.type, row.item, row.category]) : 'row-' + row.id;
+    const tabRows = tab => rows.filter(row => types[tab].includes(row.type));
+    const uncategorized = row => Boolean(row.type !== '加仓' && row.type !== '提现' && !row.category);
+    const state = {
+      tab: '出账', onlyPending: false, open: groupID(rows[0]), sort: { key: 'count', direction: -1 },
+      details: new Map(), editing: null
+    };
+
+    let statusTimer;
+    function notice(message) {
+      $('status').textContent = message;
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => { $('status').textContent = ''; }, 2100);
+    }
+    function sorted(values, sort) {
+      return [...values].sort((a, b) => {
+        const left = a[sort.key], right = b[sort.key];
+        const comparison = typeof left === 'number' ? left - right : String(left).localeCompare(String(right), 'zh-CN');
+        return comparison * sort.direction;
+      });
+    }
+    function sortHeader(key, label, sort, alignment = '', detailGroup = '') {
+      const active = sort.key === key;
+      const arrow = !active ? '↕' : sort.direction === 1 ? '↑' : '↓';
+      return `<th scope="col" class="${alignment}" aria-sort="${!active ? 'none' : sort.direction === 1 ? 'ascending' : 'descending'}">
+        <button type="button" class="sort" data-sort="${key}" data-detail="${escapeHTML(detailGroup)}" aria-pressed="${active}">
+          ${label}<span aria-hidden="true">${arrow}</span>
+        </button></th>`;
+    }
+    const actionHeader = '<th scope="col" class="center"><span class="plain-head">操作</span></th>';
+    const categoryLabel = row => row.category || (uncategorized(row) ? '待分类' : '—');
+
+    function cellValue(row, field) {
+      if (field === 'amount') return money(row.amount);
+      if (field === 'category') return categoryLabel(row);
+      return row[field] || '—';
+    }
+    function cellButton(row, field, label) {
+      return `<button type="button" class="edit-cell${field === 'category' && uncategorized(row) ? ' pending' : ''}"
+        aria-label="编辑${label}：${escapeHTML(cellValue(row, field))}" data-field="${field}" data-label="${label}">
+        ${escapeHTML(cellValue(row, field))}</button>`;
+    }
+    function details(group) {
+      const detailSort = state.details.get(group.id) || { key: 'date', direction: -1 };
+      const header = (key, label, alignment) => sortHeader(key, label, detailSort, alignment, group.id);
+      return `<tr class="detail-host"><td colspan="6"><div class="detail-frame">
+        <table class="details" aria-label="${escapeHTML(group.product)}的逐笔流水">
+          <colgroup><col class="date"><col class="counterparty"><col><col class="category"><col class="amount"><col class="actions"></colgroup>
+          <thead><tr>${header('date', '日期')}${header('counterparty', '交易对方')}
+            ${header('product', '商品')}${header('category', '分类')}${header('amount', '金额', 'number')}${actionHeader}</tr></thead>
+          <tbody>${sorted(group.rows, detailSort).map(row => `<tr data-row="${row.id}">
+            <td>${cellButton(row, 'date', '日期')}</td>
+            <td>${cellButton(row, 'counterparty', '交易对方')}</td>
+            <td><div class="product-cell">${cellButton(row, 'product', '商品')}${row.tags.map(tag =>
+              `<span class="tag${tag === '外出' || tag === '出行' ? ' secondary' : ''}">${escapeHTML(tag)}</span>`).join('')}</div></td>
+            <td>${uncategorized(row) || row.category ? cellButton(row, 'category', '分类') : '—'}</td>
+            <td class="number">${cellButton(row, 'amount', '金额')}</td>
+            <td><div class="row-actions"><button type="button" data-edit>编辑</button>${row.source
+              ? `<button type="button" data-source title="示例账单第 ${row.source} 行">原账单</button>` : ''}</div></td>
+          </tr>`).join('')}</tbody>
+        </table></div></td></tr>`;
+    }
+    function renderToolbar() {
+      const inTab = tabRows(state.tab);
+      const pending = inTab.filter(uncategorized).length;
+      $('pending').hidden = pending === 0;
+      if (!pending) state.onlyPending = false;
+      $('pending').textContent = '待分类 ' + pending;
+      $('pending').setAttribute('aria-pressed', state.onlyPending);
+      $('count').textContent = (state.onlyPending ? pending : inTab.length) + ' 笔流水';
+      for (const button of document.querySelectorAll('[data-tab]')) {
+        button.setAttribute('aria-pressed', button.dataset.tab === state.tab);
+      }
+    }
+    function render() {
+      renderToolbar();
+      const groups = new Map();
+      for (const row of tabRows(state.tab)) {
+        if (state.onlyPending && !uncategorized(row)) continue;
+        const id = groupID(row);
+        if (!groups.has(id)) groups.set(id, { id, product: row.item || row.product || row.counterparty || row.type,
+          type: row.type, category: categoryLabel(row), rows: [] });
+        groups.get(id).rows.push(row);
+      }
+      const header = (key, label, alignment) => sortHeader(key, label, state.sort, alignment);
+      $('summary-head').innerHTML = `<tr>${header('type', '类型')}${header('product', '商品')}
+        ${header('count', '出现次数', 'number')}${header('amount', '总金额', 'number')}${header('category', '分类')}${actionHeader}</tr>`;
+      $('summary-body').innerHTML = sorted([...groups.values()].map(group => ({
+        ...group, count: group.rows.length, amount: total(group)
+      })), state.sort).map(group => {
+        const open = state.open === group.id;
+        return `<tr data-group="${escapeHTML(group.id)}" class="${open ? 'is-open' : ''}">
+          <td class="type-text">${group.type}</td><td class="item">${escapeHTML(group.product)}</td>
+          <td class="number">${group.count}</td><td class="number" data-total>${money(group.amount)}</td>
+          <td class="category${group.category === '待分类' ? ' pending' : ''}">${escapeHTML(group.category)}</td>
+          <td class="center"><button type="button" data-open="${escapeHTML(group.id)}" aria-expanded="${open}">${open ? '收起' : '展开逐笔'}</button></td>
+        </tr>${open ? details(group) : ''}`;
+      }).join('') || '<tr><td colspan="6" class="empty">当前没有流水</td></tr>';
+    }
+    function beginInline(button, row) {
+      const { field, label } = button.dataset;
+      const input = document.createElement(field === 'category' ? 'select' : 'input');
+      input.className = 'inline-edit';
+      input.setAttribute('aria-label', label);
+      if (field === 'category') {
+        input.add(new Option('待分类', ''));
+        for (const category of categories) input.add(new Option(category, category));
+      } else {
+        input.type = { date: 'date', amount: 'number' }[field] || 'text';
+        if (field === 'amount') { input.min = '0.01'; input.step = '0.01'; input.required = true; }
+        if (field === 'date') { input.min = '2026-11-01'; input.max = '2026-11-30'; input.required = true; }
+      }
+      input.value = row[field];
+      let finished = false;
+      function finish(save) {
+        if (finished) return;
+        finished = true;
+        const oldID = groupID(row);
+        const value = field === 'amount' ? Number(input.value) : input.value.trim();
+        if (save && input.checkValidity() && value !== row[field]) {
+          row[field] = value;
+          if (field === 'category' && oldID !== groupID(row) && row.item) row.item = '';
+          if (field === 'category' || field === 'product') {
+            state.open = groupID(row);
+            if (field === 'category' && state.onlyPending) state.open = null;
+            render();
+          } else {
+            input.outerHTML = cellButton(row, field, label);
+            if (field === 'amount') {
+              const group = [...document.querySelectorAll('[data-group]')].find(element => element.dataset.group === oldID);
+              if (group) group.querySelector('[data-total]').textContent = money(total({ rows: rows.filter(entry => groupID(entry) === oldID) }));
+            }
+          }
+          notice('已保存单笔示例修改');
+        } else {
+          input.outerHTML = cellButton(row, field, label);
+        }
+      }
+      input.addEventListener('blur', () => finish(true));
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === 'Escape') {
+          event.preventDefault();
+          if (event.key === 'Enter' && !input.reportValidity()) return;
+          finish(event.key === 'Enter');
+        }
+      });
+      if (field === 'category') input.addEventListener('change', () => finish(true));
+      button.replaceWith(input);
+      input.focus();
+      if (input.type === 'text' || input.type === 'number') input.select();
+    }
+    function openRecord(row) {
+      state.editing = row;
+      $('record-title').textContent = row ? '编辑单笔' : '新增单笔';
+      const form = $('record-form');
+      form.elements.type.replaceChildren(...types[state.tab].map(value => new Option(value, value)));
+      form.elements.type.disabled = Boolean(row);
+      form.elements.category.replaceChildren(new Option('待分类', ''), ...categories.map(value => new Option(value, value)));
+      for (const [key, value] of Object.entries({ type: types[state.tab][0], date: '2026-11-28', counterparty: '',
+        product: '', category: '', amount: '', ...row })) {
+        if (form.elements.namedItem(key)) form.elements[key].value = value;
+      }
+      $('tag-options').innerHTML = availableTags.map(tag =>
+        `<label><input type="checkbox" name="tag" value="${tag}" ${row?.tags.includes(tag) ? 'checked' : ''}>${tag}</label>`).join('');
+      form.elements.category.disabled = state.tab === '理财';
+      $('remove').hidden = !row;
+      $('delete-confirm').hidden = $('confirm-delete').hidden = true;
+      $('save').hidden = false;
+      $('record').showModal();
+    }
+    $('add').addEventListener('click', () => openRecord(null));
+    $('import').addEventListener('click', () => $('bill').click());
+    $('bill').addEventListener('change', event => {
+      if (event.target.files[0]) notice('已选文件 · 样稿使用示例流水');
+      event.target.value = '';
+    });
+    $('pending').addEventListener('click', () => { state.onlyPending = !state.onlyPending; state.open = null; render(); });
+    $('cancel').addEventListener('click', () => $('record').close());
+    $('remove').addEventListener('click', () => {
+      $('delete-confirm').hidden = $('confirm-delete').hidden = false;
+      $('remove').hidden = $('save').hidden = true;
+    });
+    $('confirm-delete').addEventListener('click', () => {
+      const index = rows.indexOf(state.editing);
+      if (index >= 0) rows.splice(index, 1);
+      $('record').close();
+      render();
+      notice('已移除单笔示例流水');
+    });
+    $('record-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const form = event.currentTarget.elements;
+      const previous = state.editing;
+      const row = previous || { id: Date.now(), item: '' };
+      if (previous?.category !== form.category.value) row.item = '';
+      Object.assign(row, { type: form.type.value, date: form.date.value, counterparty: form.counterparty.value.trim(),
+        product: form.product.value.trim(), category: form.category.value, amount: Number(form.amount.value),
+        tags: [...event.currentTarget.querySelectorAll('[name="tag"]:checked')].map(input => input.value) });
+      if (!previous) rows.push(row);
+      if (!state.onlyPending || uncategorized(row)) state.open = groupID(row);
+      $('record').close();
+      render();
+      notice('已保存单笔示例修改');
+    });
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.tab) {
+        state.tab = button.dataset.tab;
+        state.onlyPending = false;
+        state.open = null;
+        render();
+      } else if (button.dataset.sort) {
+        const detail = button.dataset.detail;
+        const previous = detail ? state.details.get(detail) || { key: 'date', direction: -1 } : state.sort;
+        const key = button.dataset.sort;
+        const next = { key, direction: previous.key === key ? -previous.direction
+          : ['amount', 'count', 'date'].includes(key) ? -1 : 1 };
+        if (detail) state.details.set(detail, next);
+        else state.sort = next;
+        render();
+      } else if (button.dataset.open) {
+        state.open = state.open === button.dataset.open ? null : button.dataset.open;
+        render();
+      }
+      const id = button.closest('[data-row]')?.dataset.row;
+      const row = rows.find(value => String(value.id) === id);
+      if (!row) return;
+      if (button.dataset.field) beginInline(button, row);
+      if (button.hasAttribute('data-edit')) openRecord(row);
+      if (button.hasAttribute('data-source')) {
+        const raw = ['源行号,日期,收支,金额,商品,交易对方,分类,标签', ...originals.map(value =>
+          [value.source, value.date, value.type, value.amount, value.product, value.counterparty, value.category, value.tags.join(' ')].join(','))];
+        const url = URL.createObjectURL(new Blob(['\uFEFF', raw.join('\n')], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = '示例账单.csv';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        notice('原账单第 ' + row.source + ' 行');
+      }
+    });
+    render();
+  </script>
+</body>
+</html>

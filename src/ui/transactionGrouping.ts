@@ -6,7 +6,7 @@ import type {
   Transaction
 } from "../types/transactions";
 import { RuleMatcher } from "../domain/rules";
-import { normalizeTransactionLabel } from "../domain/transactionLabels";
+import { normalizeTransactionLabel, projectGroupingLabel, transactionProjectKey } from "../domain/transactionLabels";
 export { normalizeTransactionLabel } from "../domain/transactionLabels";
 
 export type TransactionGroupBy = "product" | "counterparty";
@@ -175,7 +175,8 @@ export function groupTransactions(
   rows: Transaction[],
   groupBy: TransactionGroupBy = "product",
   indexes: readonly number[] = rows.map((_row, index) => index),
-  rules: readonly SavedRule[] = []
+  rules: readonly SavedRule[] = [],
+  automatic = false
 ): TransactionGroup[] {
   const groups = new Map<string, TransactionGroup>();
   const matcher = new RuleMatcher(rules);
@@ -183,24 +184,24 @@ export function groupTransactions(
     const row = rows[index];
     if (!row) return;
     const value = groupBy === "product"
-      ? row.product
+      ? row.unified_product_name || row.product
       : row.counterparty?.trim() ?? "";
-    const normalized = normalizeTransactionLabel(value);
-    const key = `${row.type}\u0000${normalized}`;
+    const key = groupBy === "product" && (automatic || row.unified_product_name)
+      ? transactionProjectKey(row, index) : `${row.type}\u0000${projectGroupingLabel(value)}`;
     const current = groups.get(key);
     if (current) {
       appendToGroup(current, row, index, matcher);
       return;
     }
     const displayValue = groupBy === "product"
-      ? row.product
+      ? value
       : row.counterparty?.trim() ?? "";
     const group: TransactionGroup = {
       key,
       groupBy,
       type: row.type,
       label: displayValue,
-      product: groupBy === "product" ? row.product : "",
+      product: groupBy === "product" ? value : "",
       counterparty: groupBy === "counterparty" ? row.counterparty?.trim() ?? "" : "",
       variants: displayValue ? [displayValue] : [],
       products: [],

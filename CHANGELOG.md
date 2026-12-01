@@ -1,5 +1,66 @@
 # Changelog
 
+## 2.4.4
+
+- Equalize and center the matching rule buttons, and reduce the search placeholder size.
+- 匹配规则按钮统一为两字、等宽居中，缩小搜索占位文字。
+
+## 2.4.3
+
+### English
+
+- Display whole-name keyword rules under the matching project when their transaction type and category agree.
+- Clarify keyword examples in a hover hint in the rule editor.
+
+### 中文
+
+- 项目全名、收支类型及分类一致时，将同名关键词规则一并展示在项目子表中。
+- 新建和编辑规则时，悬浮在问号上即可查看关键词的分项示例。
+
+## 2.4.2
+
+### English
+
+- Use aligned summary and detail tables for matching rules. Rules without a project appear individually under their keywords.
+- Add the Category definitions heading to Category design.
+
+### 中文
+
+- 匹配规则改用与流水一致的子母表，未设置项目的规则按关键词逐条显示。
+- 分类设计页补上「分类定义」标题。
+
+## 2.4.1
+
+### English
+
+- Use the project column in keyword conditions, or fill an uncategorized entry from a project with one eligible category.
+- Browse matching rules by project, inspect category conflicts, and add rules with the project prefilled.
+- Show the fixed-asset explanation and relevant save status in its header.
+
+### 中文
+
+- 项目列可作为关键词条件。具体规则未命中时，可用项目关联的唯一分类补齐。
+- 匹配规则按项目分组，可查看分类冲突，也可在组内新建规则并带入项目名。
+- 固定资产标题旁显示资产说明和相关保存状态。
+
+## 2.4.0
+
+### English
+
+- Import a standard monthly statement using a built-in example and compatible column names. Optional columns include category, tags, and project. The original file stays available from imported transactions.
+- Edit keyword rules in two columns. Use AND, OR and AND NOT, optionally limit the rule by an exact amount or a range, and preview matching entries from the current month.
+- Group entries by project, falling back to the item name. Edit fields in place and use the row actions to edit tags, delete, or manage matching rules. Configuration opens to Category design.
+- Import or enter loans in the same ledger. Record full or partial repayments and recoveries, and switch between open loans and settlement history. View investment gains for the whole portfolio.
+- Updating from 2.3.5 or the schema 16 preview creates a local protection backup before migrating the ledger to schema 17.
+
+### 中文
+
+- 导入前可查看和下载标准账单示例。兼容常见列名，支持分类、空格分隔的标签和项目列，可回查原账单。
+- 双列规则面板支持 AND、OR、AND NOT 和字段限定，可选金额单值或区间，并预览本月命中。
+- 流水优先按项目名汇总，项目为空时按商品名汇总。展开后可行内编辑，单笔操作为标签、删除和规则。配置页默认打开分类设计。
+- 借款台账支持账单导入和手工新增，可记录部分或全部偿还与收回。默认展示未结项，可切换查看结清记录。理财按组合计算月收益。
+- 从 2.3.5 或 schema 16 试用版升级时，先生成本地保护备份，再迁入 schema 17。
+
 ## 2.3.5
 
 ### English

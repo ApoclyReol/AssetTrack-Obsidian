@@ -56,11 +56,11 @@ describe("node:sqlite technical spike", () => {
     expect(monthlyElapsed).toBeLessThan(2_000);
     const insertRule = db.prepare(`
       INSERT INTO auto_rules
-        (transaction_type,counterparty,product,category_key,category)
-      VALUES (?,?,?,?,?)
+        (transaction_type,keyword,category_key)
+      VALUES (?,?,?)
     `);
     for (let index = 0; index < 20; index += 1) {
-      insertRule.run("支出", "", `商品-${index}`, category, "餐饮基础");
+      insertRule.run("支出", `商品-${index}`, category);
     }
     const analyticsStarted = performance.now();
     const productOverview = repository.productOverview();

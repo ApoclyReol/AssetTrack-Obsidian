@@ -15,7 +15,7 @@ import type {
 } from "../types/history";
 import type { ConfigurationEditorPort } from "../services/ports";
 import { AssetTrackError } from "../application/errors";
-import { inferRuleScopeFromConditions, ruleConditionKey } from "../domain/rules";
+import { inferRuleScopeFromConditions, ruleConditionKey, ruleProjectNameKey } from "../domain/rules";
 import { t } from "../i18n";
 import { HistoryBackfillContent } from "./configuration/RuleHistoryWorkspace";
 import { HistoryItemEditorModal } from "./HistoryItemEditorModal";
@@ -33,6 +33,7 @@ import type {
 } from "./editorDraft";
 import { CategoryDefinitionsTable } from "./rules/CategoryDefinitionsTable";
 import { MatchingRulesTable } from "./rules/MatchingRulesTable";
+import { groupMatchingRules } from "./rules/matchingRuleGroups";
 import { TaxonomyPanel } from "./rules/TaxonomyPanel";
 import type { TaxonomyPanelHandle } from "./rules/TaxonomyPanel";
 import type { EditorSession } from "./editorSession";
@@ -59,6 +60,7 @@ interface RulesEditorProps {
   api: ConfigurationEditorPort;
   hostWindow: Window;
   dataVersion: number;
+  sampleMonth?: string;
   section?: RulesMode;
   onSectionChange?: (section: RulesMode) => void;
   initialDraft?: RulesEditorDraftSnapshot;
@@ -77,6 +79,7 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
   api,
   hostWindow,
   dataVersion,
+  sampleMonth,
   section,
   onSectionChange,
   initialDraft,
@@ -300,6 +303,27 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
       return currentIndex < 0
         ? current
         : { ...current, rules: current.rules.filter((_, rowIndex) => rowIndex !== currentIndex) };
+    });
+    markRuleDirty();
+  };
+
+  const removeProjectRules = async (project: string, members: readonly SavedRule[]) => {
+    const confirmed = await confirmAction(
+      t("删除整组规则？", "Delete these rules?"),
+      t(`将从草稿中删除「${project}」的全部 ${members.length} 条规则。已保存流水不受影响。`,
+        `Remove all ${members.length} rules for “${project}” from the draft. Saved transactions are kept.`),
+      t("删除规则", "Delete rules")
+    );
+    if (!confirmed) return;
+    const key = `project:${ruleProjectNameKey(project)}`;
+    const ids = new Set(members.map(rule => rule.id).filter(id => id !== undefined));
+    const drafts = new Set(members.filter(rule => rule.id === undefined));
+    setWorkspace(current => {
+      if (!current) return current;
+      const group = groupMatchingRules(current.rules).get(key);
+      const removed = new Set(group?.entries.filter(({ row }) =>
+        row.id !== undefined ? ids.has(row.id) : drafts.has(row)).map(entry => entry.originalIndex));
+      return removed.size > 0 ? { ...current, rules: current.rules.filter((_, index) => !removed.has(index)) } : current;
     });
     markRuleDirty();
   };
@@ -731,9 +755,11 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
     onSectionChange?.("matching");
     hostWindow.setTimeout(() => rulesSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   };
+  const loadSampleRows = sampleMonth && api.ruleSampleRows ? () => api.ruleSampleRows!(sampleMonth) : undefined;
   const openProductDetail = (group: HistoricalProductStat, query: ProductHistoryQuery) => {
     new HistoryItemEditorModal({ app, api, categories: workspace.categories, group,
       groupBy: query.group_by === "counterparty" ? "counterparty" : "product",
+      rules: workspace.rules, loadSampleRows,
       onSaved: handleHistorySaved, onDataChanged, onCreateRule: createRuleImmediately }).open();
   };
   const removeCategory = (category: CategoryDefinition) => {
@@ -760,7 +786,8 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
     }
   };
 
-  return <main className="asset-track-editor">
+  return <main className={section === "matching" || section === "products" || isDesignPage
+    ? "asset-track-editor asset-track-fit-page" : "asset-track-editor"}>
     {(section === undefined || section === "health") && <Section>
       <HistoryBackfillContent
         key={`data-health-${historyPanelKey}`}
@@ -777,7 +804,7 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
         onOpenDetail={openProductDetail}
       />
     </Section>}
-    {section === "products" && <Section>
+    {section === "products" && <Section className="asset-track-scroll-panel asset-track-product-overview-panel">
       <HistoryBackfillContent
         key={`product-overview-${historyGroupBy}-${historyPanelKey}`}
         api={api}
@@ -819,7 +846,7 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
         if (categoryDirty) await saveCategories();
       }}
     />}
-    <div className={section === undefined || isDesignPage ? "" : "asset-track-taxonomy-panel-hidden"}>
+    <div className={isDesignPage ? "asset-track-taxonomy-workspace" : section === undefined ? "" : "asset-track-taxonomy-panel-hidden"}>
       <TaxonomyPanel
         ref={taxonomyPanelRef}
         app={app}
@@ -834,10 +861,12 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
       app={app}
       rules={workspace.rules}
       categories={workspace.categories}
+      loadSampleRows={loadSampleRows}
       sort={ruleSort}
       onSort={setRuleSort}
       onChange={updateRules}
       onRemove={removeRule}
+      onRemoveProject={removeProjectRules}
       showSectionActions={section === "matching"}
       dirty={ruleDirty && !saveBlocked}
       pageState={state}

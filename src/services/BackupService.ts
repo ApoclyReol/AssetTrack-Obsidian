@@ -35,7 +35,7 @@ const MANIFEST_NAME = "manifest.json";
 const MAX_MEMBERS = 128;
 const MAX_UNCOMPRESSED = 512 * 1024 * 1024;
 
-const CONFIG = [
+const SCHEMA13_CONFIG = [
   {
     name: "transactions",
     filename: "transactions_backup.csv",
@@ -136,10 +136,25 @@ const CONFIG = [
   }
 ] as const;
 
+const CONFIG = [
+  ...SCHEMA13_CONFIG.map((config) => {
+    if (config.name === "auto_rules") return { ...config,
+      columns: ["id", "transaction_type", "keyword", "category_key", "unified_product_name", "min_minor", "max_minor"] };
+    if (config.name === "transactions") return { ...config,
+      columns: [...config.columns, "unified_product_name", "import_id", "source_row"] };
+    if (config.name === "debt_manager") return { ...config, columns: [...config.columns, "import_id", "source_row"] };
+    return config;
+  }),
+  { name: "statement_imports", filename: "statement_imports_backup.csv",
+    columns: ["id", "month", "filename", "digest", "content", "row_count"] },
+  { name: "debt_repayments", filename: "debt_repayments_backup.csv",
+    columns: ["id", "debt_id", "date", "amount", "import_id", "source_row"] }
+];
+
 // Schema 11 complete backups contain the first ten tables. They remain
 // readable so a user can verify and restore an old backup through the same
 // protected migration path as an old live database.
-const PRE_REWRITE_CONFIG = CONFIG.map((config) => ({ ...config, columns: config.columns.filter((column) => column !== "rewrite_empty_mode") }));
+const PRE_REWRITE_CONFIG = SCHEMA13_CONFIG.map((config) => ({ ...config, columns: config.columns.filter((column) => column !== "rewrite_empty_mode") }));
 const PRE_RANGE_CONFIG = PRE_REWRITE_CONFIG.map((config) => ({ ...config, columns: config.columns.filter((column) => !["match_amount_min_minor", "match_amount_max_minor", "match_amount_min_exclusive", "match_amount_max_exclusive", "match_amount_min_key", "match_amount_max_key"].includes(column)) }));
 const PRE_AMOUNT_CONFIG = PRE_RANGE_CONFIG.map((config) => ({ ...config, columns: config.columns.filter((column) => column !== "match_amount_minor" && column !== "match_amount_key") }));
 const LEGACY_CONFIG = PRE_AMOUNT_CONFIG.slice(0, 10);
@@ -698,6 +713,7 @@ export class BackupService {
           fail("backup.manifest_unreadable", { cause: String(error) });
         }
         if (manifest.format_version !== BACKUP_FORMAT_VERSION
+          && manifest.format_version !== 12
           && manifest.format_version !== 11
           && manifest.format_version !== 10
           && manifest.format_version !== 9
@@ -708,13 +724,14 @@ export class BackupService {
       const sourceInspection = DatabaseManager.inspect(databasePath);
       const legacyManifest = manifest?.format_version === 8
         || (manifest === null && (sourceInspection.validation?.schema_version ?? CURRENT_SCHEMA_VERSION) < 12);
+      const version = sourceInspection.validation?.schema_version;
+      const fullV13 = version === 13;
       const configs = manifest === null && sourceInspection.valid ? CONFIG : legacyManifest ? LEGACY_CONFIG
-        : (manifest?.format_version === 9 || (manifest === null && sourceInspection.validation?.schema_version === 12)) ? PRE_AMOUNT_CONFIG
-        : (manifest?.format_version === 10 || (manifest === null && sourceInspection.validation?.schema_version === 13)) ? PRE_RANGE_CONFIG
-        : (manifest?.format_version === 11 || (manifest === null && sourceInspection.validation?.schema_version === 14)) ? PRE_REWRITE_CONFIG : CONFIG;
-      const expectedTables = legacyManifest
-        ? LEGACY_CONFIG.map((config) => config.name)
-        : [...REQUIRED_TABLES];
+        : (manifest?.format_version === 12 || (manifest === null && (version === 15 || fullV13))) ? SCHEMA13_CONFIG
+        : (manifest?.format_version === 9 || (manifest === null && version === 12)) ? PRE_AMOUNT_CONFIG
+        : (manifest?.format_version === 10 || (manifest === null && version === 13)) ? PRE_RANGE_CONFIG
+        : (manifest?.format_version === 11 || (manifest === null && version === 14)) ? PRE_REWRITE_CONFIG : CONFIG;
+      const expectedTables = configs.map((config) => config.name);
       if (manifest && JSON.stringify(manifest.required_tables) !== JSON.stringify(expectedTables)) {
         fail("backup.manifest_tables_invalid");
       }

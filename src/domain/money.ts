@@ -46,3 +46,8 @@ export function sum(values: Iterable<number>): number {
   for (const value of values) result += Number(value) || 0;
   return roundHalfEven(result, 2);
 }
+
+export function positiveAmountCents(amount: number): number | null {
+  const cents = Math.round(amount * 100);
+  return Number.isSafeInteger(cents) && cents > 0 && cents / 100 === amount ? cents : null;
+}

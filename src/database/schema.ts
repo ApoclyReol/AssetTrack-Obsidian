@@ -3,17 +3,20 @@ import type { DatabaseSync } from "node:sqlite";
 import { CATEGORY_COLORS } from "../domain/categoryColors";
 import { scalarText } from "../domain/text";
 import { AssetTrackError } from "../application/errors";
+import { composeKeyword, convertLegacyKeyword } from "../domain/keywords";
 
 export const SCHEMA9_VERSION = 9;
 export const SCHEMA10_VERSION = 10;
 export const SCHEMA11_VERSION = 11;
 export const PREVIOUS_SCHEMA_VERSION = SCHEMA9_VERSION;
 export const SCHEMA12_VERSION = 12;
-export const CURRENT_SCHEMA_VERSION = 13;
+export const SCHEMA13_VERSION = 13;
+export const SCHEMA16_VERSION = 16;
+export const CURRENT_SCHEMA_VERSION = 17;
 // Unpublished local builds used these numbers before the release was consolidated.
 const DEVELOPMENT_RANGE_SCHEMA_VERSION = 14;
 const DEVELOPMENT_REWRITE_SCHEMA_VERSION = 15;
-export const BACKUP_FORMAT_VERSION = 12;
+export const BACKUP_FORMAT_VERSION = 13;
 
 const REWRITE_MODE_COLUMN = "rewrite_empty_mode TEXT NOT NULL DEFAULT 'preserve' CHECK(rewrite_empty_mode IN ('preserve','clear'))";
 
@@ -149,7 +152,7 @@ export const CATEGORY_METADATA = {
   "异常/未分类": { type: "支出", necessity: "-", pattern: "-" }
 } as const;
 
-export const REQUIRED_TABLES = [
+const SCHEMA13_TABLES = [
   "transactions",
   "category_definitions",
   "account_definitions",
@@ -167,6 +170,8 @@ export const REQUIRED_TABLES = [
   "transaction_tags"
 ] as const;
 
+export const REQUIRED_TABLES = [...SCHEMA13_TABLES, "statement_imports", "debt_repayments"] as const;
+
 /** Tables present before the taxonomy migration. */
 const PRE_SCHEMA12_TABLES = [
   "transactions",
@@ -181,8 +186,8 @@ const PRE_SCHEMA12_TABLES = [
   "operation_logs"
 ] as const;
 
-export const REQUIRED_COLUMNS: Record<
-  typeof REQUIRED_TABLES[number],
+const SCHEMA13_COLUMNS: Record<
+  typeof SCHEMA13_TABLES[number],
   readonly string[]
 > = {
   category_definitions: [
@@ -292,6 +297,15 @@ export const REQUIRED_COLUMNS: Record<
   transaction_tags: ["transaction_id", "tag_key"]
 };
 
+export const REQUIRED_COLUMNS: Record<(typeof REQUIRED_TABLES)[number], readonly string[]> = {
+  ...SCHEMA13_COLUMNS,
+  transactions: [...SCHEMA13_COLUMNS.transactions, "unified_product_name", "import_id", "source_row"],
+  debt_manager: [...SCHEMA13_COLUMNS.debt_manager, "import_id", "source_row"],
+  auto_rules: ["id", "transaction_type", "keyword", "category_key", "unified_product_name", "min_minor", "max_minor"],
+  statement_imports: ["id", "month", "filename", "digest", "content", "row_count"],
+  debt_repayments: ["id", "debt_id", "date", "amount", "import_id", "source_row"]
+};
+
 export const REQUIRED_INDEXES = [
   "idx_transactions_month",
   "idx_transactions_type",
@@ -349,11 +363,7 @@ export const REQUIRED_INDEX_DEFINITIONS: readonly RequiredIndexDefinition[] = [
     table: "auto_rules",
     columns: [
       "transaction_type",
-      "match_scope",
-      "match_counterparty_key",
-      "match_product_key",
-      "match_amount_min_key",
-      "match_amount_max_key"
+      "keyword", "min_minor", "max_minor", "category_key"
     ],
     unique: true
   },
@@ -369,9 +379,7 @@ export const REQUIRED_INDEX_DEFINITIONS: readonly RequiredIndexDefinition[] = [
   { name: "idx_transaction_tags_transaction", table: "transaction_tags", columns: ["transaction_id"], unique: false }
 ] as const;
 
-export const REQUIRED_GENERATED_COLUMNS: Record<string, readonly string[]> = {
-  auto_rules: ["match_counterparty_key", "match_product_key", "match_amount_key", "match_amount_min_key", "match_amount_max_key"]
-};
+export const REQUIRED_GENERATED_COLUMNS: Record<string, readonly string[]> = {};
 
 export interface RequiredForeignKey {
   table: typeof REQUIRED_TABLES[number];
@@ -447,6 +455,10 @@ export const REQUIRED_FOREIGN_KEYS: readonly RequiredForeignKey[] = [
     targetColumn: "tag_key",
     onDelete: "RESTRICT"
   },
+  { table: "transactions", from: "import_id", targetTable: "statement_imports", targetColumn: "id" },
+  { table: "debt_manager", from: "import_id", targetTable: "statement_imports", targetColumn: "id" },
+  { table: "debt_repayments", from: "debt_id", targetTable: "debt_manager", targetColumn: "id", onDelete: "CASCADE" },
+  { table: "debt_repayments", from: "import_id", targetTable: "statement_imports", targetColumn: "id" }
 ];
 
 export interface RequiredUniqueConstraint {
@@ -469,6 +481,8 @@ export const REQUIRED_PRIMARY_KEYS: readonly RequiredUniqueConstraint[] = [
   { table: "fixed_assets", columns: ["id"] },
   { table: "debt_manager", columns: ["id"] },
   { table: "auto_rules", columns: ["id"] },
+  { table: "statement_imports", columns: ["id"] },
+  { table: "debt_repayments", columns: ["id"] },
   { table: "month_status", columns: ["month"] },
   { table: "operation_logs", columns: ["id"] }
   ,{ table: "attribute_groups", columns: ["group_key"] }
@@ -482,6 +496,7 @@ export const REQUIRED_UNIQUE_CONSTRAINTS: readonly RequiredUniqueConstraint[] = 
   { table: "category_definitions", columns: ["name"] },
   { table: "account_definitions", columns: ["account_type", "name"] },
   { table: "fixed_assets", columns: ["month", "asset_key"] },
+  { table: "statement_imports", columns: ["month", "digest"] },
   { table: "operation_logs", columns: ["operation_id"] }
   ,{ table: "attribute_groups", columns: ["name"] }
   ,{ table: "attribute_options", columns: ["group_key", "name"] }
@@ -518,23 +533,9 @@ export const REQUIRED_CHECK_CONSTRAINTS: readonly RequiredCheckConstraint[] = [
     table: "auto_rules",
     expression: "CHECK(transaction_type IN ('支出','收入','代付'))"
   },
-  {
-    table: "auto_rules",
-    expression: "CHECK(match_scope IN ('product','merchant','merchant_product'))"
-  },
-  { table: "auto_rules", expression: "CHECK(rewrite_empty_mode IN ('preserve','clear'))" },
-  ...["match_amount_minor", "match_amount_min_minor", "match_amount_max_minor"].map((column) => ({
-    table: "auto_rules" as const,
-    expression: `CHECK(${column} IS NULL OR (typeof(${column})='integer' AND ${column} BETWEEN 0 AND 9007199254740991))`
-  })),
-  ...["match_amount_min_exclusive", "match_amount_max_exclusive"].map((column) => ({
-    table: "auto_rules" as const, expression: `CHECK(${column} IN (0,1))`
-  })),
-  { table: "auto_rules", expression: `CHECK(${AMOUNT_RANGE_CHECK})` },
-  {
-    table: "auto_rules",
-    expression: "CHECK((match_scope='product' AND match_counterparty_key='' AND match_product_key<>'') OR (match_scope='merchant' AND match_counterparty_key<>'' AND match_product_key='') OR (match_scope='merchant_product' AND match_counterparty_key<>'' AND match_product_key<>''))"
-  },
+  { table: "auto_rules", expression: "CHECK(length(keyword)>0)" },
+  { table: "auto_rules", expression: "CHECK(min_minor>=0 AND max_minor>=min_minor)" },
+  { table: "debt_repayments", expression: "CHECK(amount>0)" },
   {
     table: "attribute_groups",
     expression: "CHECK(selection_mode IN ('single'))"
@@ -563,17 +564,17 @@ function tableColumns(db: DatabaseSync, table: string): string[] {
 
 function legacySchemaIssues(db: DatabaseSync): SchemaMigrationIssue[] {
   const legacyColumns: Record<string, readonly string[]> = {
-    category_definitions: REQUIRED_COLUMNS.category_definitions.filter(
+    category_definitions: SCHEMA13_COLUMNS.category_definitions.filter(
       (column) => column !== "description"
     ),
-    account_definitions: REQUIRED_COLUMNS.account_definitions,
-    transactions: REQUIRED_COLUMNS.transactions.filter(
+    account_definitions: SCHEMA13_COLUMNS.account_definitions,
+    transactions: SCHEMA13_COLUMNS.transactions.filter(
       (column) => column !== "source" && column !== "account_key"
     ),
-    cash_account_balances: REQUIRED_COLUMNS.cash_account_balances,
-    investment_account_balances: REQUIRED_COLUMNS.investment_account_balances,
-    fixed_assets: REQUIRED_COLUMNS.fixed_assets,
-    debt_manager: REQUIRED_COLUMNS.debt_manager,
+    cash_account_balances: SCHEMA13_COLUMNS.cash_account_balances,
+    investment_account_balances: SCHEMA13_COLUMNS.investment_account_balances,
+    fixed_assets: SCHEMA13_COLUMNS.fixed_assets,
+    debt_manager: SCHEMA13_COLUMNS.debt_manager,
     auto_rules: [
       "id",
       "transaction_type",
@@ -582,7 +583,7 @@ function legacySchemaIssues(db: DatabaseSync): SchemaMigrationIssue[] {
       "category_key",
       "category"
     ],
-    month_status: REQUIRED_COLUMNS.month_status
+    month_status: SCHEMA13_COLUMNS.month_status
   };
   const tables = tableNames(db);
   const issues: SchemaMigrationIssue[] = [];
@@ -622,7 +623,7 @@ function schema10Issues(db: DatabaseSync): SchemaMigrationIssue[] {
   const tables = tableNames(db);
   const issues: SchemaMigrationIssue[] = [];
   const missingTables = PRE_SCHEMA12_TABLES.filter((table) => !tables.includes(table));
-  const missingColumns = Object.entries(REQUIRED_COLUMNS).flatMap(([table, columns]) => {
+  const missingColumns = Object.entries(SCHEMA13_COLUMNS).flatMap(([table, columns]) => {
     if (!tables.includes(table)) return [];
     const actual = tableColumns(db, table);
     const missing = columns.filter((column) => !POST_SCHEMA11_COLUMNS.includes(column) && !actual.includes(column));
@@ -650,7 +651,7 @@ function schema11Issues(db: DatabaseSync): SchemaMigrationIssue[] {
   const missingTables = PRE_SCHEMA12_TABLES.filter((table) => !tables.includes(table));
   const missingColumns = PRE_SCHEMA12_TABLES.flatMap((table) => {
     const actual = tableColumns(db, table);
-    const required = REQUIRED_COLUMNS[table];
+    const required = SCHEMA13_COLUMNS[table];
     const missing = required.filter((column) => !POST_SCHEMA11_COLUMNS.includes(column) && !actual.includes(column));
     return missing.length ? [`${table}(${missing.join(",")})`] : [];
   });
@@ -673,8 +674,8 @@ export function canMigrateSchema11(db: DatabaseSync): boolean {
 
 function hasPreviousColumns(db: DatabaseSync, excluded: readonly string[]): boolean {
   const tables = new Set(tableNames(db));
-  return REQUIRED_TABLES.every((table) => tables.has(table)
-    && REQUIRED_COLUMNS[table].filter((column) => !excluded.includes(column)).every((column) => tableColumns(db, table).includes(column)));
+  return SCHEMA13_TABLES.every((table) => tables.has(table)
+    && SCHEMA13_COLUMNS[table].filter((column) => !excluded.includes(column)).every((column) => tableColumns(db, table).includes(column)));
 }
 
 function hasPreviousRuleLayout(db: DatabaseSync, excluded: readonly string[]): boolean {
@@ -686,7 +687,11 @@ export function canMigrateSchema(db: DatabaseSync): boolean {
   const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
   return canMigrateSchema9(db) || canMigrateSchema10(db) || canMigrateSchema11(db)
     || (version === SCHEMA12_VERSION && hasPreviousRuleLayout(db, POST_SCHEMA11_COLUMNS))
-    || (version === CURRENT_SCHEMA_VERSION && hasPreviousRuleLayout(db, [...RANGE_COLUMN_NAMES, "rewrite_empty_mode"]))
+    || (version === SCHEMA13_VERSION && (hasPreviousColumns(db, []) || hasPreviousRuleLayout(db, [...RANGE_COLUMN_NAMES, "rewrite_empty_mode"])))
+    || (version === SCHEMA16_VERSION && REQUIRED_TABLES.every(table => {
+      const columns = tableColumns(db, table);
+      return REQUIRED_COLUMNS[table].every(column => columns.includes(column));
+    }))
     || (version === DEVELOPMENT_RANGE_SCHEMA_VERSION && hasPreviousRuleLayout(db, ["rewrite_empty_mode"]))
     || (version === DEVELOPMENT_REWRITE_SCHEMA_VERSION && hasPreviousColumns(db, []));
 }
@@ -1518,7 +1523,7 @@ function combineMigrationReports(
 /** One public upgrade, also recognizing the exact/range/full unpublished layouts. */
 function migrateRulesToSchema13InTransaction(db: DatabaseSync, fromVersion: number): SchemaMigrationReport {
   if (!canMigrateSchema(db)) {
-    throw new SchemaMigrationError({ from_version: fromVersion, to_version: CURRENT_SCHEMA_VERSION,
+    throw new SchemaMigrationError({ from_version: fromVersion, to_version: SCHEMA13_VERSION,
       category_count: 0, rule_count: 0, preserved_row_counts: {},
       issues: [{ code: "legacy_schema_invalid", message: `不支持从 schema ${fromVersion} 升级此数据库结构`, rule_ids: [] }] });
   }
@@ -1537,7 +1542,7 @@ function migrateRulesToSchema13InTransaction(db: DatabaseSync, fromVersion: numb
   db.exec(`DROP INDEX idx_auto_rules_match;
     CREATE UNIQUE INDEX idx_auto_rules_match ON auto_rules
       (transaction_type,match_scope,match_counterparty_key,match_product_key,match_amount_min_key,match_amount_max_key);
-    PRAGMA user_version=${CURRENT_SCHEMA_VERSION};`);
+    PRAGMA user_version=${SCHEMA13_VERSION};`);
   const migratedCounts = migrationRowCounts(db);
   const rowCountMismatch = Object.entries(counts).find(([table, count]) => migratedCounts[table] !== count);
   const foreignKeyViolations = db.prepare("PRAGMA foreign_key_check").all().length;
@@ -1551,7 +1556,7 @@ function migrateRulesToSchema13InTransaction(db: DatabaseSync, fromVersion: numb
       params: { rowCountMismatch: rowCountMismatch?.[0] ?? "", foreignKeyViolations, integrity }
     });
   }
-  return { from_version: fromVersion, to_version: CURRENT_SCHEMA_VERSION,
+  return { from_version: fromVersion, to_version: SCHEMA13_VERSION,
     category_count: counts.category_definitions, rule_count: counts.auto_rules,
     preserved_row_counts: counts, issues: [] };
 }
@@ -1586,12 +1591,31 @@ export function migrateSchemaToCurrent(
           reports.push(migrateSchema10To11InTransaction(db));
           break;
         case SCHEMA12_VERSION:
-        case CURRENT_SCHEMA_VERSION:
         case DEVELOPMENT_RANGE_SCHEMA_VERSION:
         case DEVELOPMENT_REWRITE_SCHEMA_VERSION:
           reports.push(migrateRulesToSchema13InTransaction(db, version));
+          break;
+        case SCHEMA13_VERSION: {
+          if (!tableColumns(db, "auto_rules").includes("match_amount_min_key")) {
+            reports.push(migrateRulesToSchema13InTransaction(db, version));
+          }
+          const preserved = migrationRowCounts(db);
+          upgradeStatementSchema(db);
+          reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
+            category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
+            preserved_row_counts: preserved, issues: [] });
           complete = true;
           break;
+        }
+        case SCHEMA16_VERSION: {
+          const preserved = migrationRowCounts(db);
+          upgradeKeywordExpressions(db);
+          reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
+            category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
+            preserved_row_counts: preserved, issues: [] });
+          complete = true;
+          break;
+        }
         case SCHEMA11_VERSION:
           reports.push(migrateSchema11To12InTransaction(db, options.preserveLegacyAttributes ?? true));
           break;
@@ -1635,7 +1659,86 @@ export function migrateSchemaToCurrent(
   }
 }
 
-export function createSchema(db: DatabaseSync): void {
+function createStatementTables(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE auto_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      transaction_type TEXT NOT NULL CHECK(transaction_type IN ('支出','收入','代付')),
+      keyword TEXT NOT NULL CHECK(length(keyword)>0),
+      category_key TEXT NOT NULL REFERENCES category_definitions(category_key),
+      unified_product_name TEXT NOT NULL DEFAULT '',
+      min_minor INTEGER NOT NULL DEFAULT 0 CHECK(typeof(min_minor)='integer'),
+      max_minor INTEGER NOT NULL DEFAULT 9007199254740991 CHECK(typeof(max_minor)='integer' AND max_minor<=9007199254740991),
+      CHECK(min_minor>=0 AND max_minor>=min_minor)
+    );
+    CREATE UNIQUE INDEX idx_auto_rules_match ON auto_rules(transaction_type,keyword,min_minor,max_minor,category_key);
+    CREATE TABLE statement_imports (
+      id INTEGER PRIMARY KEY,
+      month TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      digest TEXT NOT NULL,
+      content TEXT NOT NULL,
+      row_count INTEGER NOT NULL,
+      UNIQUE(month,digest)
+    );
+    ALTER TABLE transactions ADD COLUMN unified_product_name TEXT;
+    ALTER TABLE transactions ADD COLUMN import_id INTEGER REFERENCES statement_imports(id);
+    ALTER TABLE transactions ADD COLUMN source_row INTEGER;
+    ALTER TABLE debt_manager ADD COLUMN import_id INTEGER REFERENCES statement_imports(id);
+    ALTER TABLE debt_manager ADD COLUMN source_row INTEGER;
+    CREATE TABLE debt_repayments (
+      id INTEGER PRIMARY KEY,
+      debt_id INTEGER NOT NULL REFERENCES debt_manager(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      amount REAL NOT NULL CHECK(amount>0),
+      import_id INTEGER REFERENCES statement_imports(id),
+      source_row INTEGER
+    );
+    CREATE INDEX idx_debt_repayments_debt_date ON debt_repayments(debt_id,date);
+  `);
+}
+
+function upgradeStatementSchema(db: DatabaseSync): void {
+  const legacy = db.prepare(`SELECT id,transaction_type,match_scope,product,counterparty,category_key,
+    rewrite_product,match_amount_min_key,match_amount_max_key FROM auto_rules ORDER BY id`).all();
+  db.exec("DROP TABLE auto_rules");
+  createStatementTables(db);
+  const insert = db.prepare(`
+    INSERT INTO auto_rules (id,transaction_type,keyword,category_key,unified_product_name,min_minor,max_minor)
+    VALUES (?,?,?,?,?,?,?)
+    ON CONFLICT(transaction_type,keyword,min_minor,max_minor,category_key)
+    DO UPDATE SET unified_product_name=CASE WHEN auto_rules.unified_product_name=excluded.unified_product_name
+      THEN auto_rules.unified_product_name ELSE '' END
+  `);
+  for (const rule of legacy) {
+    const keyword = composeKeyword(
+      rule.match_scope === "merchant" ? "" : scalarText(rule.product),
+      rule.match_scope === "product" ? "" : scalarText(rule.counterparty)
+    );
+    insert.run(Number(rule.id), scalarText(rule.transaction_type), keyword, scalarText(rule.category_key),
+      scalarText(rule.rewrite_product), Number(rule.match_amount_min_key),
+      Number(rule.match_amount_max_key) < 0 ? Number.MAX_SAFE_INTEGER : Number(rule.match_amount_max_key));
+  }
+  if (db.prepare("PRAGMA foreign_key_check").all().length) {
+    throw new AssetTrackError({ code: "database.migration_validation_failed", status: 422 });
+  }
+  db.exec(`PRAGMA user_version=${CURRENT_SCHEMA_VERSION}`);
+}
+
+function upgradeKeywordExpressions(db: DatabaseSync): void {
+  const rules = db.prepare(`SELECT id,transaction_type,keyword,category_key,unified_product_name,min_minor,max_minor
+    FROM auto_rules ORDER BY id`).all();
+  db.exec("DELETE FROM auto_rules");
+  const insert = db.prepare(`INSERT INTO auto_rules
+    (id,transaction_type,keyword,category_key,unified_product_name,min_minor,max_minor) VALUES (?,?,?,?,?,?,?)`);
+  for (const rule of rules) {
+    insert.run(rule.id, rule.transaction_type, convertLegacyKeyword(scalarText(rule.keyword)),
+      rule.category_key, rule.unified_product_name, rule.min_minor, rule.max_minor);
+  }
+  db.exec(`PRAGMA user_version=${CURRENT_SCHEMA_VERSION}`);
+}
+
+export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION | typeof SCHEMA16_VERSION | typeof CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION): void {
   registerSchemaFunctions(db);
   db.exec(`
     CREATE TABLE category_definitions (
@@ -1724,6 +1827,7 @@ export function createSchema(db: DatabaseSync): void {
       is_paid INTEGER NOT NULL DEFAULT 0,
       paid_date TEXT
     );
+    ${version === SCHEMA13_VERSION ? `
     CREATE TABLE auto_rules (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       transaction_type TEXT NOT NULL CHECK(transaction_type IN ('支出','收入','代付')),
@@ -1761,6 +1865,7 @@ export function createSchema(db: DatabaseSync): void {
       ),
       FOREIGN KEY(category_key) REFERENCES category_definitions(category_key)
     );
+    ` : ""}
     CREATE TABLE month_status (
       month TEXT PRIMARY KEY,
       status TEXT NOT NULL DEFAULT 'draft',
@@ -1779,8 +1884,10 @@ export function createSchema(db: DatabaseSync): void {
     CREATE INDEX idx_fixed_assets_month ON fixed_assets(month);
     CREATE INDEX idx_debt_start ON debt_manager(start_date);
     CREATE INDEX idx_debt_paid ON debt_manager(is_paid);
+    ${version === SCHEMA13_VERSION ? `
     CREATE UNIQUE INDEX idx_auto_rules_match
       ON auto_rules(transaction_type, match_scope, match_counterparty_key, match_product_key, match_amount_min_key, match_amount_max_key);
+    ` : ""}
     CREATE INDEX idx_operation_logs_created ON operation_logs(created_at, id);
   `);
   createTaxonomyTables(db);
@@ -1815,5 +1922,6 @@ export function createSchema(db: DatabaseSync): void {
   account.run("cash-default", "默认现金账户", "cash", 0);
   account.run("investment-default", "默认理财账户", "investment", 1);
   seedTaxonomy(db);
-  db.exec(`PRAGMA user_version=${CURRENT_SCHEMA_VERSION}`);
+  if (version !== SCHEMA13_VERSION) createStatementTables(db);
+  db.exec(`PRAGMA user_version=${version}`);
 }

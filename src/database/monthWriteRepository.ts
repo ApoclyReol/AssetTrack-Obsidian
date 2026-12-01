@@ -14,9 +14,12 @@ import type {
   PendingOperationLog
 } from "../types/operations";
 import type {
-  Transaction
+  Transaction, TransactionEdit, TransactionProjectEdit
 } from "../types/transactions";
-import { finiteNumber } from "../domain/money";
+import { transactionKey, transactionTab } from "../domain/transactionOperations";
+import { ruleCategoryType } from "../domain/rules";
+import { projectGroupingLabel, transactionProjectKey } from "../domain/transactionLabels";
+import { finiteNumber, positiveAmountCents } from "../domain/money";
 import {
   isMonth,
   localMonth,
@@ -27,10 +30,10 @@ import {
   previousMonth
 } from "../domain/dates";
 import { validateTransactions } from "../domain/validators";
-import { transactionKey } from "../domain/transactionOperations";
 import type { ValidationIssue } from "../domain/validators";
 import { RepositoryValidationError, RevisionConflictError, rows, text, transactionFromRow, debtFromRow, normalizeAsset, boolean, type Row } from "./repositoryPrimitives";
 import type { MonthWriteDependencies } from "./repositoryWriteContext";
+import { storedRuleMatcher } from "./storedRules";
 
 export class MonthWriteRepository {
   constructor(private readonly context: MonthWriteDependencies) {}
@@ -65,6 +68,11 @@ export class MonthWriteRepository {
       throw new RepositoryValidationError({ code: "month.locked", params: { month } });
     }
     this.context.checkMonthRevision(db, month, expectedRevision);
+    if (db.prepare(`SELECT 1 FROM debt_manager d JOIN debt_repayments p ON p.debt_id=d.id
+      JOIN statement_imports s ON s.id=d.import_id
+      WHERE s.month=? AND substr(p.date,1,7)<>? LIMIT 1`).get(month, month)) {
+      throw new RepositoryValidationError({ code: "statement.loan_has_later_movements" });
+    }
     let exists = Boolean(this.context.monthStatus(db, month));
     const deleted: Record<string, number> = {};
     for (const table of [
@@ -79,6 +87,9 @@ export class MonthWriteRepository {
       deleted[table] = Number(result.changes);
     }
     if (!exists) throw new RepositoryValidationError({ code: "month.not_found", params: { month } });
+    db.prepare("DELETE FROM debt_repayments WHERE import_id IN (SELECT id FROM statement_imports WHERE month=?)").run(month);
+    db.prepare("DELETE FROM debt_manager WHERE import_id IN (SELECT id FROM statement_imports WHERE month=?)").run(month);
+    db.prepare("DELETE FROM statement_imports WHERE month=?").run(month);
     deleted.month_status = Number(
       db.prepare("DELETE FROM month_status WHERE month=?").run(month).changes
     );
@@ -129,7 +140,8 @@ export class MonthWriteRepository {
   private normalizedTransactions(
     db: DatabaseSync,
     month: string,
-    input: Transaction[]
+    input: Transaction[],
+    preserveInvestmentCounterparty = false
   ): { rows: Transaction[]; issues: ValidationIssue[] } {
     const categories = this.context.categoryDefinitions(db);
     const tagDefinitions = new Map(rows(db.prepare(
@@ -144,15 +156,6 @@ export class MonthWriteRepository {
     const byKey = new Map(categories.map((row) => [row.category_key, row]));
     const byName = new Map(categories.map((row) => [row.name, row]));
     const accounts = this.accountDefinitions(db);
-    const investmentAccounts = [...accounts.entries()]
-      .filter(([, accountType]) => accountType === "investment");
-    // A missing account is safe to infer only when the database has one
-    // possible investment destination.  With multiple destinations, an
-    // imported deposit/withdrawal must be explicitly assigned in the draft;
-    // silently choosing the first account corrupts account-level history.
-    const defaultInvestmentAccount = investmentAccounts.length === 1
-      ? investmentAccounts[0][0]
-      : null;
     const issues = validateTransactions(input, month, categories);
     const normalized = input.map((row, index) => {
       const type = text(row.type);
@@ -172,10 +175,10 @@ export class MonthWriteRepository {
       }
       const rawAccountKey = text(row.account_key);
       const accountKey = ["加仓", "提现"].includes(type)
-        ? rawAccountKey || defaultInvestmentAccount
+        ? rawAccountKey || null
         : null;
       if (["加仓", "提现"].includes(type)
-        && (!accountKey || accounts.get(accountKey) !== "investment")) {
+        && accountKey && accounts.get(accountKey) !== "investment") {
         issues.push({
           severity: "错误",
           blocking: true,
@@ -223,10 +226,8 @@ export class MonthWriteRepository {
         transaction_date: transactionDate,
         type,
         account_key: accountKey,
-        counterparty: ["加仓", "提现"].includes(type) ? type : text(row.counterparty),
-        product: ["加仓", "提现"].includes(type)
-          ? accountKey ?? type
-          : text(row.product),
+        counterparty: !preserveInvestmentCounterparty && ["加仓", "提现"].includes(type) ? type : text(row.counterparty),
+        product: text(row.product),
         source: text(row.source),
         amount,
         tag_keys: tagKeys,
@@ -260,7 +261,7 @@ export class MonthWriteRepository {
   ): PendingOperationLog[] {
     if (!logs.length) return [];
     const current = rows(db.prepare(`
-      SELECT id,month,transaction_date,type,category_key,category,counterparty,product,source,account_key,amount,
+      SELECT id,month,transaction_date,type,category_key,category,counterparty,product,source,account_key,amount,unified_product_name,import_id,source_row,
              COALESCE((SELECT json_group_array(tag_key) FROM transaction_tags tt WHERE tt.transaction_id=transactions.id),'[]') AS tag_keys
       FROM transactions WHERE month=? ORDER BY id
     `).all(month)).map(transactionFromRow);
@@ -528,9 +529,10 @@ export class MonthWriteRepository {
     db: DatabaseSync,
     month: string,
     input: Transaction[],
-    identityMap?: Map<string, number>
-  ): Transaction[] {
-    const normalized = this.normalizedTransactions(db, month, input);
+    identityMap?: Map<string, number>,
+    single = false
+  ): void {
+    const normalized = this.normalizedTransactions(db, month, input, single);
     if (normalized.issues.some((issue) => issue.blocking)) {
       throw new RepositoryValidationError({ code: "transaction.validation_failed", issues: normalized.issues });
     }
@@ -540,12 +542,12 @@ export class MonthWriteRepository {
     const submitted = new Set<number>();
     const insert = db.prepare(`
       INSERT INTO transactions
-        (month,transaction_date,type,category_key,category,counterparty,product,source,account_key,amount)
-      VALUES (?,?,?,?,?,?,?,?,?,?)
+        (month,transaction_date,type,category_key,category,counterparty,product,source,account_key,amount,unified_product_name,import_id,source_row)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
     `);
     const update = db.prepare(`
       UPDATE transactions SET
-        transaction_date=?,type=?,category_key=?,category=?,counterparty=?,product=?,source=?,account_key=?,amount=?
+        transaction_date=?,type=?,category_key=?,category=?,counterparty=?,product=?,source=?,account_key=?,amount=?,unified_product_name=?
       WHERE id=? AND month=?
     `);
     const deleteTags = db.prepare("DELETE FROM transaction_tags WHERE transaction_id=?");
@@ -553,10 +555,10 @@ export class MonthWriteRepository {
     for (const row of normalized.rows) {
       const values = [
         row.transaction_date, row.type, row.category_key ?? null,
-        row.category, row.counterparty ?? "", row.product, row.source ?? "", row.account_key ?? null, row.amount
+        row.category, row.counterparty ?? "", row.product, row.source ?? "", row.account_key ?? null, row.amount, row.unified_product_name || null
       ] as const;
       if (row.id === undefined) {
-        row.id = Number(insert.run(month, ...values).lastInsertRowid);
+        row.id = Number(insert.run(month, ...values, row.import_id ?? null, row.source_row ?? null).lastInsertRowid);
       } else {
         const id = Number(row.id);
         if (!existing.has(id) || submitted.has(id)) {
@@ -570,13 +572,70 @@ export class MonthWriteRepository {
       deleteTags.run(transactionId);
       (row.tag_keys ?? []).forEach((tagKey) => insertTag.run(transactionId, tagKey));
     }
-    const remove = db.prepare("DELETE FROM transactions WHERE id=?");
-    for (const id of existing) if (!submitted.has(id)) remove.run(id);
-    return rows(db.prepare(`
-      SELECT id,transaction_date,type,category_key,category,counterparty,product,source,account_key,amount,
-             COALESCE((SELECT json_group_array(tag_key) FROM transaction_tags tt WHERE tt.transaction_id=transactions.id),'[]') AS tag_keys
-      FROM transactions WHERE month=? ORDER BY id
-    `).all(month)).map(transactionFromRow);
+    if (!single) {
+      const remove = db.prepare("DELETE FROM transactions WHERE id=?");
+      for (const id of existing) if (!submitted.has(id)) remove.run(id);
+    }
+  }
+
+  editTransaction(db: DatabaseSync, month: string, edit: TransactionEdit): void {
+    if (edit.action === "edit-project") {
+      this.editTransactionProject(db, month, edit);
+      return;
+    }
+    if (edit.action === "delete") {
+      const result = db.prepare("DELETE FROM transactions WHERE id=? AND month=?").run(edit.id, month);
+      if (!result.changes) throw new RepositoryValidationError({ code: "transaction.id_invalid" });
+      return;
+    }
+    const { row } = edit;
+    const original = row.id === undefined ? undefined
+      : db.prepare("SELECT * FROM transactions WHERE id=? AND month=?").get(row.id, month);
+    if (row.id !== undefined && (!original || original.type !== row.type)) {
+      throw new RepositoryValidationError({ code: "transaction.id_invalid" });
+    }
+    if (!transactionTab(row.type) || positiveAmountCents(row.amount) === null) {
+      throw new RepositoryValidationError({ code: "transaction.single_invalid" });
+    }
+    if (normalizeDate(row.transaction_date) !== row.transaction_date || row.transaction_date.slice(0, 7) !== month) {
+      throw new RepositoryValidationError({ code: "transaction.single_date" });
+    }
+    const existingProject = text(original?.unified_product_name);
+    const changedMatchFields = !original || text(original.category_key) !== text(row.category_key)
+      || text(original.product) !== row.product.trim() || text(original.counterparty) !== text(row.counterparty)
+      || Number(original.amount) !== row.amount;
+    const match = !existingProject && changedMatchFields && row.category_key ? storedRuleMatcher(db).resolve(row) : null;
+    const unifiedName = existingProject || (match?.status === "matched" && match.category_key === row.category_key
+      ? match.unified_product_name : null);
+    this.saveTransactionRows(db, month, [{
+      ...row,
+      source: text(original?.source),
+      account_key: text(original?.account_key) || null,
+      import_id: null,
+      source_row: null,
+      unified_product_name: unifiedName
+    }], undefined, true);
+  }
+
+  private editTransactionProject(db: DatabaseSync, month: string, edit: TransactionProjectEdit): void {
+    const transactions = rows(db.prepare("SELECT * FROM transactions WHERE month=? ORDER BY id").all(month)).map(transactionFromRow);
+    const anchor = transactions.find(row => row.id === edit.id);
+    if (!anchor || !transactionTab(anchor.type)) throw new RepositoryValidationError({ code: "transaction.id_invalid" });
+    const key = transactionProjectKey(anchor, 0);
+    const members = transactions.filter((row, index) => transactionProjectKey(row, index) === key);
+    const value = edit.value.trim();
+    if (edit.field === "project") {
+      if (!projectGroupingLabel(value)) throw new RepositoryValidationError({ code: "transaction.project_name_required" });
+      const rename = db.prepare("UPDATE transactions SET unified_product_name=? WHERE month=? AND id=?");
+      for (const row of members) rename.run(value, month, row.id!);
+      return;
+    }
+    const type = ruleCategoryType(anchor.type);
+    const category = value ? this.context.categoryDefinitions(db).find(item => item.category_key === value
+      && item.is_active && item.transaction_type === type) : undefined;
+    if (!type || value && !category) throw new RepositoryValidationError({ code: "transaction.project_category_invalid" });
+    const update = db.prepare("UPDATE transactions SET category_key=?, category=? WHERE month=? AND id=?");
+    for (const row of members) update.run(category?.category_key ?? null, category?.name ?? "", month, row.id!);
   }
 
   saveMonth(
@@ -994,6 +1053,7 @@ function operationFields(row: Transaction): Record<string, unknown> {
     account_key: row.account_key ?? null,
     counterparty: row.counterparty ?? "",
     product: row.product,
+    unified_product_name: row.unified_product_name ?? null,
     source: row.source ?? "",
     category_key: row.category_key ?? null,
     category: row.category,
@@ -1048,6 +1108,8 @@ function transactionFromOperationFields(
       : scalarOperationText(fields.account_key, base.account_key ?? ""),
     counterparty: scalarOperationText(fields.counterparty, base.counterparty ?? ""),
     product: scalarOperationText(fields.product, base.product),
+    unified_product_name: fields.unified_product_name === undefined ? base.unified_product_name
+      : scalarOperationText(fields.unified_product_name, "") || null,
     source: scalarOperationText(fields.source, base.source ?? ""),
     category_key: fields.category_key === null || fields.category_key === undefined
       ? null

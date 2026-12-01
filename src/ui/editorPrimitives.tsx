@@ -246,14 +246,16 @@ export function IssueList({
 export function Section({
   title,
   children,
-  sectionRef
+  sectionRef,
+  className
 }: {
   title?: string;
   children: ReactNode;
   sectionRef?: { current: HTMLElement | null };
+  className?: string;
 }) {
   return (
-    <section ref={sectionRef} className="asset-track-section">
+    <section ref={sectionRef} className={className ? `asset-track-section ${className}` : "asset-track-section"}>
       {title && <h3>{title}</h3>}
       {children}
     </section>

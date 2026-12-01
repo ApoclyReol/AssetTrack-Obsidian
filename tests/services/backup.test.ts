@@ -13,8 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { AssetTrackRepository } from "../../src/database/AssetTrackRepository";
 import { DatabaseManager } from "../../src/database/DatabaseManager";
-import { categoryKey } from "../../src/database/schema";
-import { createSchema } from "../../src/database/schema";
+import { CURRENT_SCHEMA_VERSION, categoryKey, createSchema, SCHEMA13_VERSION } from "../../src/database/schema";
 import { BackupService } from "../../src/services/BackupService";
 
 const managers: DatabaseManager[] = [];
@@ -47,7 +46,7 @@ describe("current backup service", () => {
     const { repository, backup, root } = setup();
     const legacyPath = join(root, "legacy.db");
     const legacy = new DatabaseSync(legacyPath);
-    createSchema(legacy);
+    createSchema(legacy, SCHEMA13_VERSION);
     legacy.exec(`
 
     DROP INDEX idx_auto_rules_match;
@@ -71,7 +70,7 @@ describe("current backup service", () => {
     legacy.close();
     const validation = await backup.validate(legacyPath);
     expect(validation.valid).toBe(true);
-    expect(validation.schema.schema_version).toBe(13);
+    expect(validation.schema.schema_version).toBe(CURRENT_SCHEMA_VERSION);
     await expect(backup.restore(legacyPath)).resolves.toMatchObject({ mode: "sqlite" });
     expect(repository.accounts().rows).toHaveLength(2);
   });
@@ -236,7 +235,7 @@ describe("current backup service", () => {
   });
 });
 
-it.each([{ version: 12, format: 9 }, { version: 13, format: 10 }, { version: 14, format: 11 }, { version: 15, format: 12 }])("restores schema $version with a format $format manifest", async ({ version, format }) => {
+it.each([{ version: 12, format: 9 }, { version: 13, format: 10 }, { version: 14, format: 11 }, { version: 13, format: 12 }, { version: 15, format: 12 }])("restores schema $version with a format $format manifest", async ({ version, format }) => {
   const { backup, root } = setup();
   const exported = await backup.exportZip(root);
   const directory = mkdtempSync(join(tmpdir(), `asset-track-format${format}-`));
@@ -252,47 +251,66 @@ it.each([{ version: 12, format: 9 }, { version: 13, format: 10 }, { version: 14,
     offset = start + size;
   }
   const databasePath = join(directory, "accounting_system.db");
+  writeFileSync(databasePath, "");
   const db = new DatabaseSync(databasePath);
+  createSchema(db, SCHEMA13_VERSION);
   const rangeColumns = ["match_amount_min_key", "match_amount_max_key", "match_amount_max_exclusive", "match_amount_min_exclusive", "match_amount_max_minor", "match_amount_min_minor"];
-  const excluded = new Set(version === 15 ? [] : ["rewrite_empty_mode", ...(version < 14 ? rangeColumns : []), ...(version === 12 ? ["match_amount_key", "match_amount_minor"] : [])]);
+  const excluded = new Set(format === 12 ? [] : ["rewrite_empty_mode", ...(version < 14 ? rangeColumns : []), ...(version === 12 ? ["match_amount_key", "match_amount_minor"] : [])]);
   db.exec(`DROP INDEX idx_auto_rules_match;
     ${[...excluded].map((column) => `ALTER TABLE auto_rules DROP COLUMN ${column};`).join("\n")}
-    CREATE UNIQUE INDEX idx_auto_rules_match ON auto_rules(transaction_type,match_scope,match_counterparty_key,match_product_key${version === 13 ? ",match_amount_key" : version >= 14 ? ",match_amount_min_key,match_amount_max_key" : ""});
+    CREATE UNIQUE INDEX idx_auto_rules_match ON auto_rules(transaction_type,match_scope,match_counterparty_key,match_product_key${format === 10 ? ",match_amount_key" : format >= 11 ? ",match_amount_min_key,match_amount_max_key" : ""});
     PRAGMA user_version=${version};`);
   db.close();
-  const csvPath = join(directory, "auto_rules_backup.csv");
-  writeFileSync(csvPath, readFileSync(csvPath, "utf8").trim().split(",").filter((column) => !excluded.has(column)).join(",") + "\r\n");
   const manifestPath = join(directory, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as BackupManifest;
-  manifest.format_version = format; manifest.schema_version = version;
-  manifest.tables.auto_rules.columns = manifest.tables.auto_rules.columns.filter((name) => !excluded.has(name));
-  for (const name of ["accounting_system.db", "auto_rules_backup.csv"]) {
+  manifest.format_version = format;
+  manifest.schema_version = version;
+  for (const table of ["statement_imports", "debt_repayments"]) {
+    delete manifest.files[manifest.tables[table].filename];
+    delete manifest.tables[table];
+    manifest.required_tables = manifest.required_tables.filter(name => name !== table);
+  }
+  manifest.tables.auto_rules.columns = [
+    "id", "transaction_type", "match_scope", "counterparty", "product", "match_counterparty_key", "match_product_key",
+    "match_amount_minor", "match_amount_key", "match_amount_min_minor", "match_amount_max_minor",
+    "match_amount_min_exclusive", "match_amount_max_exclusive", "match_amount_min_key", "match_amount_max_key",
+    "rewrite_merchant", "rewrite_product", "rewrite_empty_mode", "category_key", "category"
+  ].filter(column => !excluded.has(column));
+  for (const table of ["transactions", "debt_manager"]) {
+    manifest.tables[table].columns = manifest.tables[table].columns.filter(name =>
+      !["unified_product_name", "import_id", "source_row"].includes(name));
+  }
+  for (const table of ["auto_rules", "transactions", "debt_manager"]) {
+    const entry = manifest.tables[table];
+    writeFileSync(join(directory, entry.filename), entry.columns.join(",") + "\r\n");
+  }
+  for (const name of ["accounting_system.db", "auto_rules_backup.csv", "transactions_backup.csv", "debts_backup.csv"]) {
     const data = readFileSync(join(directory, name));
     manifest.files[name] = { ...manifest.files[name], size: data.length, sha256: createHash("sha256").update(data).digest("hex") };
   }
   writeFileSync(manifestPath, JSON.stringify(manifest));
-  expect((await backup.validate(directory)).schema.schema_version).toBe(13);
+  expect((await backup.validate(directory)).schema.schema_version).toBe(CURRENT_SCHEMA_VERSION);
   await expect(backup.restore(directory)).resolves.toBeTruthy();
 });
 
-it("round trips open and closed range endpoints in the format 12 backup", async () => {
+it("round trips legacy ranges as cent bounds in the format 13 backup", async () => {
   const { repository, backup, root } = setup();
   const saved = await repository.saveRules(repository.rules().revision, [{
     transaction_type: "支出", match_scope: "merchant", counterparty: "平台", product: "",
     category_key: categoryKey("订阅服务"), category: "订阅服务",
-    match_amount_min_minor: 200, match_amount_max_minor: 5000,
-    match_amount_min_exclusive: true, match_amount_max_exclusive: false, rewrite_empty_mode: "clear"
+    match_amount_min_minor: 201, match_amount_max_minor: 5000,
+    match_amount_min_exclusive: false, match_amount_max_exclusive: false, rewrite_empty_mode: "preserve"
   }, {
     transaction_type: "支出", match_scope: "merchant", counterparty: "平台", product: "",
     category_key: categoryKey("订阅服务"), category: "订阅服务", match_amount_minor: 1990
   }]);
   const exported = await backup.exportZip(root);
-  expect(exported.validation.manifest).toMatchObject({ format_version: 12, schema_version: 13 });
+  expect(exported.validation.manifest).toMatchObject({ format_version: 13, schema_version: CURRENT_SCHEMA_VERSION });
   await repository.saveRules(saved.revision, []);
   await backup.restore(exported.path);
   expect(repository.ruleWorkspaceShell().rules[0]).toMatchObject({
-    match_amount_minor: null, match_amount_min_minor: 200, match_amount_max_minor: 5000,
-    match_amount_min_exclusive: true, match_amount_max_exclusive: false, rewrite_empty_mode: "clear"
+    match_amount_minor: null, match_amount_min_minor: 201, match_amount_max_minor: 5000,
+    match_amount_min_exclusive: false, match_amount_max_exclusive: false, rewrite_empty_mode: "preserve"
   });
   expect(repository.ruleWorkspaceShell().rules[1]).toMatchObject({ match_amount_minor: 1990, match_amount_min_minor: null, match_amount_max_minor: null });
 });

@@ -1,220 +1,81 @@
-import { useEffect, useRef } from "react";
-import type {
-  DebtRecord
-} from "../types/month";
-import { t } from "../i18n";
-import { monthEnd } from "../domain/dates";
+import type { App } from "obsidian";
+import { useState } from "react";
+import type { DebtEdit, DebtRecord } from "../types/month";
+import { businessLabel, t } from "../i18n";
 import { money } from "../domain/moneyFormat";
-import {
-  EmptyState,
-  number,
-  Section
-} from "./editorPrimitives";
-import { ActionTableHeader, StaticTableHeader } from "./TablePrimitives";
+import { EmptyState, Section } from "./editorPrimitives";
+import { DebtRecordForm, DebtSettlementForm, outstanding, settlementLabel } from "./month/DebtRecordForm";
+import { LedgerRecordModal } from "./month/LedgerRecordModal";
 
-export function debtSummary(rows: DebtRecord[]): {
-  openAmount: number;
-  paidCount: number;
-} {
+export function debtSummary(rows: DebtRecord[]): { openAmount: number; paidCount: number } {
   return {
-    openAmount: rows
-      .filter((row) => !row.is_paid)
-      .reduce((total, row) => total + (Number(row.amount) || 0), 0),
-    paidCount: rows.filter((row) => row.is_paid).length
+    openAmount: rows.filter(row => !row.is_paid).reduce((total, row) =>
+      total + (row.remaining_amount === undefined ? row.amount : Math.sign(row.amount) * row.remaining_amount), 0),
+    paidCount: rows.filter(row => row.is_paid).length
   };
 }
 
-function startsInMonth(row: DebtRecord, month: string): boolean {
-  return row.start_date.slice(0, 7) === month;
-}
-
-function paidAfterMonth(row: DebtRecord, month: string): boolean {
-  return Boolean(row.paid_date && row.paid_date > monthEnd(month));
-}
-
-function futurePaidMessage(row: DebtRecord): string {
-  return t(
-    `借款未来 ${row.paid_date ?? ""} 已还清，不可修改此月借款。`,
-    `This debt was already marked paid on ${row.paid_date ?? ""}; it cannot be changed from this month.`
-  );
-}
-
-function createDebt(month: string): DebtRecord {
-  return {
-    description: "",
-    counterparty: "",
-    amount: 0,
-    start_date: `${month}-01`,
-    is_paid: false,
-    paid_date: null
-  };
-}
-
-export function MonthDebtSection({
-  month,
-  rows,
-  onChange,
-  onBlocked,
-  hideHeader = false
-}: {
+export function MonthDebtSection({ app, month, rows, onEdit, disabled, hideHeader = false }: {
+  app?: App;
   month: string;
   rows: DebtRecord[];
-  onChange: (rows: DebtRecord[]) => void;
-  onBlocked: (message: string) => void;
+  onEdit: (edit: DebtEdit) => Promise<void>;
+  disabled: boolean;
   hideHeader?: boolean;
 }) {
-  const { openAmount, paidCount } = debtSummary(rows);
-  const tableScrollRef = useRef<HTMLDivElement | null>(null);
-  const previousRowCount = useRef(rows.length);
-  const pendingFocusKey = useRef<string | null>(null);
-  useEffect(() => {
-    if (rows.length > previousRowCount.current) {
-      const newIndex = rows.length - 1;
-      pendingFocusKey.current = String(rows[newIndex]?.id ?? `new-${newIndex}`);
-      const tableScroll = tableScrollRef.current;
-      if (tableScroll) tableScroll.scrollTop = tableScroll.scrollHeight;
-    }
-    previousRowCount.current = rows.length;
-  }, [rows, month]);
-  useEffect(() => {
-    if (!pendingFocusKey.current) return;
-    const target = Array.from(tableScrollRef.current?.querySelectorAll("[data-asset-track-row-key]") ?? [])
-      .find((element) => element.getAttribute("data-asset-track-row-key") === pendingFocusKey.current);
-    const input = target?.querySelector("input:not(:disabled)") as HTMLInputElement | null;
-    if (!input) return;
-    input.focus();
-    pendingFocusKey.current = null;
-  }, [rows]);
-  const update = (
-    index: number,
-    field: keyof Pick<DebtRecord, "description" | "counterparty" | "amount" | "is_paid">,
-    value: string | boolean
-  ) => {
-    let blocked = "";
-    let changed = false;
-    const nextRows = rows.map((row, rowIndex) => {
-      if (rowIndex !== index) return row;
-      const locked = paidAfterMonth(row, month);
-      const editable = startsInMonth(row, month) && !locked;
-      if (locked) {
-        blocked = futurePaidMessage(row);
-        return row;
-      }
-      if (field !== "is_paid" && !editable) return row;
-      changed = true;
-      return {
-        ...row,
-        [field]: field === "amount" && typeof value === "string"
-          ? number(value)
-          : value
-      };
-    });
-    if (blocked) {
-      onBlocked(blocked);
-      return;
-    }
-    if (changed) onChange(nextRows);
+  const [showAll, setShowAll] = useState(false);
+  const payable = rows.filter(row => row.amount > 0).reduce((total, row) => total + outstanding(row), 0);
+  const receivable = rows.filter(row => row.amount < 0).reduce((total, row) => total + outstanding(row), 0);
+  const visible = showAll ? rows : rows.filter(row => !row.is_paid);
+  const openRecord = (row?: DebtRecord) => {
+    if (!app) return;
+    new LedgerRecordModal(app, row ? t("编辑借款", "Edit loan") : t("新增借款", "Add loan"), (close) =>
+      <DebtRecordForm month={month} row={row} onEdit={onEdit} onClose={close} />
+    ).open();
   };
-  const remove = (index: number) => {
-    onChange(rows.filter((row, rowIndex) =>
-      rowIndex !== index || !startsInMonth(row, month)
-    ));
+  const openSettlement = (row: DebtRecord) => {
+    if (!app || row.id === undefined) return;
+    const identified = { ...row, id: row.id };
+    new LedgerRecordModal(app, settlementLabel(row), (close) =>
+      <DebtSettlementForm month={month} row={identified} onEdit={onEdit} onClose={close} />
+    ).open();
   };
-  return (
-    <Section title={hideHeader ? undefined : t("借款", "Debts")}>
-      {!hideHeader && <div className="asset-track-debt-summary" role="status">
-        <span>{t(`本月相关 ${rows.length} 笔`, `${rows.length} related debts`)}</span>
-        <span>{t(`本月未还 ${money(openAmount)}`, `Unpaid this month ${money(openAmount)}`)}</span>
-        <span>{t(`本月还清 ${paidCount} 笔`, `${paidCount} paid this month`)}</span>
-      </div>}
-      {rows.length === 0 ? (
-        <EmptyState text={t("本月没有相关借款。", "No debts are related to this month.")} />
-      ) : (
-        <div ref={tableScrollRef} className="asset-track-table-scroll">
-          <table className="asset-track-debt-table">
-            <thead>
-              <tr>
-                <StaticTableHeader label={t("发生月份", "Start month")} className="asset-track-date-column" />
-                <StaticTableHeader label={t("说明", "Description")} />
-                <StaticTableHeader label={t("对方", "Counterparty")} />
-                <StaticTableHeader label={t("金额", "Amount")} className="asset-track-amount-column" />
-                <StaticTableHeader label={t("本月还清", "Paid this month")} className="asset-track-checkbox-heading" />
-                <ActionTableHeader />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => {
-                const currentMonth = startsInMonth(row, month);
-                const locked = paidAfterMonth(row, month);
-                const editable = currentMonth && !locked;
-                const rowNumber = index + 1;
-                return (
-                  <tr data-asset-track-row-key={String(row.id ?? `new-${index}`)} key={row.id ?? `new-${index}`}>
-                    <td className="asset-track-date-cell">{row.start_date.slice(0, 7)}</td>
-                    <td>
-                      <input
-                        aria-label={t(`借款第 ${rowNumber} 行说明`, `Debt row ${rowNumber} description`)}
-                        disabled={!editable}
-                        value={row.description}
-                        onChange={(event) => update(index, "description", event.target.value)}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        aria-label={t(`借款第 ${rowNumber} 行对方`, `Debt row ${rowNumber} counterparty`)}
-                        disabled={!editable}
-                        value={row.counterparty}
-                        onChange={(event) => update(index, "counterparty", event.target.value)}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        aria-label={t(`借款第 ${rowNumber} 行金额`, `Debt row ${rowNumber} amount`)}
-                        disabled={!editable}
-                        type="number"
-                        step="0.01"
-                        value={row.amount}
-                        onChange={(event) => update(index, "amount", event.target.value)}
-                      />
-                    </td>
-                    <td className="asset-track-checkbox-cell">
-                      <input
-                        aria-label={t(`借款第 ${rowNumber} 行本月还清`, `Debt row ${rowNumber} paid this month`)}
-                        type="checkbox"
-                        checked={row.is_paid}
-                        onChange={(event) => update(index, "is_paid", event.target.checked)}
-                      />
-                    </td>
-                    <td>
-                      {currentMonth ? (
-                        <button
-                          type="button"
-                          aria-label={t(`删除借款第 ${rowNumber} 行`, `Delete debt row ${rowNumber}`)}
-                          onClick={() => {
-                            if (locked) onBlocked(futurePaidMessage(row));
-                            else remove(index);
-                          }}
-                        >
-                          {t("删除", "Delete")}
-                        </button>
-                      ) : locked ? (
-                        <button type="button" onClick={() => onBlocked(futurePaidMessage(row))}>
-                          {t("未来已还", "Paid later")}
-                        </button>
-                      ) : (
-                        <span className="asset-track-muted">{t("继承", "Inherited")}</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <button type="button" onClick={() => onChange([...rows, createDebt(month)])}>
-        {t("新增借款", "Add debt")}
-      </button>
-    </Section>
-  );
+  return <Section title={hideHeader ? undefined : t("借款台账", "Loan ledger")}>
+    <div className="asset-track-ledger-toolbar">
+      <div className="asset-track-debt-summary">
+        <span>{t("待偿还", "Payable")} {money(payable)}</span>
+        <span>{t("待收回", "Receivable")} {money(receivable)}</span>
+      </div>
+      {app && <button className="mod-cta" type="button" disabled={disabled} onClick={() => openRecord()}>
+        {t("新增借款", "Add loan")}
+      </button>}
+    </div>
+    <div className="asset-track-transaction-business-tabs asset-track-debt-filter" aria-label={t("借款筛选", "Loan filter")}>
+      <button type="button" aria-pressed={!showAll} className={!showAll ? "is-active" : ""} onClick={() => setShowAll(false)}>{t("未结", "Open")}</button>
+      <button type="button" aria-pressed={showAll} className={showAll ? "is-active" : ""} onClick={() => setShowAll(true)}>{t("全部", "All")}</button>
+    </div>
+    {visible.length ? <div className="asset-track-table-scroll">
+      <table className="asset-track-debt-table">
+        <thead><tr>{[
+          t("日期", "Date"), t("类型", "Type"), t("对方", "Counterparty"), t("说明", "Description"),
+          t("本金", "Principal"), t("未结金额", "Outstanding"), t("还款记录", "Settlements"), t("操作", "Actions")
+        ].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{visible.map((row, index) => <tr key={row.id ?? index}>
+          <td>{row.start_date}</td><td>{businessLabel(row.amount < 0 ? "借出" : "借入")}</td>
+          <td>{row.counterparty}</td><td>{row.description}</td><td>{money(Math.abs(row.amount))}</td>
+          <td>{money(outstanding(row))}</td>
+          <td>{row.repayments?.length ? <details><summary>{row.repayments.length}</summary>
+            {row.repayments.map((entry, entryIndex) => <div key={entryIndex}>{entry.date} · {money(entry.amount)}</div>)}
+          </details> : row.is_paid ? row.paid_date : "—"}</td>
+          <td><div className="asset-track-ledger-detail-actions">
+            {app && row.id !== undefined && !row.is_paid && <button type="button" disabled={disabled}
+              onClick={() => openSettlement(row)}>{settlementLabel(row)}</button>}
+            {app && row.id !== undefined && row.start_date.startsWith(`${month}-`) && <button type="button" disabled={disabled}
+              onClick={() => openRecord(row)}>{t("编辑", "Edit")}</button>}
+          </div></td>
+        </tr>)}</tbody>
+      </table>
+    </div> : <EmptyState text={showAll ? t("本月没有相关借款。", "No loans relate to this month.")
+      : t("本月没有未结借款。", "No loans are outstanding this month.")} />}
+  </Section>;
 }

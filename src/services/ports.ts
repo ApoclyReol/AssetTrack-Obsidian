@@ -1,4 +1,5 @@
 import type { MergeTransactionsRequest, MergePreviewResult } from "../domain/transactionMerge";
+import type { StatementResult } from "../types/statement";
 import type {
   AccountDefinition,
   AttributeGroup,
@@ -34,6 +35,7 @@ import type {
 } from "../types/csv";
 import type {
   CurrentAsset,
+  DebtEdit,
   FixedAsset,
   MonthSectionSaveRequest,
   MonthOverview,
@@ -52,7 +54,7 @@ import type {
   RuleWorkspaceShell
 } from "../types/rules";
 import type {
-  Transaction
+  Transaction, TransactionEdit
 } from "../types/transactions";
 import type { AnalysisRuntimeSettings } from "../types/settings";
 import type { RuleRow } from "../domain/rules";
@@ -86,10 +88,16 @@ export interface RuleWritePort {
 }
 
 export interface MonthEditorPort extends RuleLookupPort, RuleWritePort {
+  importStatement?: (month: string, filename: string, content: ArrayBuffer, allowExisting?: boolean) => Promise<StatementResult>;
+  statementFile?: (id: number) => Promise<{ filename: string; content: string } | null>;
+  statementRuleSource?: (id: number, sourceRow: number) =>
+    Promise<Pick<Transaction, "product" | "counterparty" | "amount" | "unified_product_name"> | null>;
   month(month: string): Promise<MonthWorkspace>;
   deleteMonth(month: string, revision: number): Promise<Record<string, unknown>>;
   saveMonth(month: string, payload: MonthSaveRequest): Promise<MonthWorkspace>;
   saveMonthSection(month: string, payload: MonthSectionSaveRequest): Promise<MonthWorkspace>;
+  editTransaction(month: string, revision: number, edit: TransactionEdit): Promise<MonthWorkspace>;
+  editDebt(month: string, revision: number, debtRevision: number, edit: DebtEdit): Promise<MonthWorkspace>;
   validateTransactions(
     month: string,
     rows: Transaction[]
@@ -138,6 +146,7 @@ export interface ConfigurationEditorPort extends RuleLookupPort, RuleWritePort {
     removals?: TaxonomyRemoval[]
   ) => Promise<TaxonomyWorkspace>;
   ruleImpactPreview(rule: RuleRow): Promise<RuleImpactPreview>;
+  ruleSampleRows?: (month: string) => Promise<readonly Transaction[]>;
   ruleWorkspaceAnalytics(minOccurrences?: number): Promise<RuleWorkspaceAnalytics>;
   productOverview(query?: ProductHistoryQuery): Promise<ProductHistoryIndexResult>;
   productHistoryIndex(query: ProductHistoryQuery): Promise<ProductHistoryIndexResult>;

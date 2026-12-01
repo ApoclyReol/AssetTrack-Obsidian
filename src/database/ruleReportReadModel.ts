@@ -1,3 +1,5 @@
+import { compileKeyword, composeKeyword } from "../domain/keywords";
+import { storedRuleRows } from "./storedRules";
 import { readRuleRewriteMode } from "../domain/ruleRewrites";
 import { readRuleAmountFields } from "../domain/ruleAmounts";
 import type { DatabaseSync } from "node:sqlite";
@@ -69,15 +71,10 @@ export class RuleReportReadModel {
     window: ReadWindow | null = this.defaultWindow(db),
     knownTransactions?: Row[]
   ): { revision: number; rows: Row[] } {
-    const raw = rows(db.prepare(`
-      SELECT r.*,d.is_active AS category_active
-      FROM auto_rules r
-      LEFT JOIN category_definitions d ON d.category_key=r.category_key
-      ORDER BY r.id
-    `).all());
+    const raw = storedRuleRows(db);
     const windowPredicate = window ? transactionWindowPredicate(window) : null;
     const transactions = knownTransactions ?? (window && windowPredicate ? rows(db.prepare(`
-      SELECT t.month,t.transaction_date,t.type,t.counterparty,t.product,t.amount FROM transactions t
+      SELECT t.month,t.transaction_date,t.type,t.counterparty,t.product,t.amount,t.unified_product_name FROM transactions t
       JOIN month_status m ON m.month=t.month AND m.status IN ('saved','locked')
       WHERE t.type IN ('支出','收入','代付')
         AND ${windowPredicate.sql}
@@ -98,6 +95,7 @@ export class RuleReportReadModel {
     const data = this.rules(db, window, knownTransactions);
     const ruleRows = data.rows.map((row) => ({
       id: Number(row.id),
+      keyword: text(row.keyword),
       ...readRuleAmountFields(row),
       transaction_type: text(row.transaction_type),
       match_scope: text(row.match_scope) as RuleRow["match_scope"],
@@ -131,6 +129,7 @@ export class RuleReportReadModel {
     const ruleReport = this.rules(db);
     const resolvedRules = ruleReport.rows.map((row) => ({
       id: Number(row.id),
+      keyword: text(row.keyword),
       ...readRuleAmountFields(row),
       transaction_type: text(row.transaction_type),
       counterparty: text(row.counterparty),
@@ -157,8 +156,13 @@ export class RuleReportReadModel {
     const ruleData = this.normalizedRuleRows(db, window, []);
     const categories = this.context.categoryDefinitions(db);
     const category = categories.find((item) => item.category_key === text(rule.category_key));
+    const keyword = rule.keyword || composeKeyword(
+      rule.match_scope === "merchant" ? "" : rule.product ?? "",
+      rule.match_scope === "product" ? "" : rule.counterparty ?? ""
+    );
     const normalized = normalizeRuleDefinition({
       ...rule,
+      keyword,
       category_key: category?.category_key ?? rule.category_key,
       category: category?.name ?? rule.category
     });
@@ -178,6 +182,7 @@ export class RuleReportReadModel {
       throw new RepositoryValidationError({ code: "rule.impact_category_inactive" });
     }
     const candidate = normalized.value;
+    const expression = compileKeyword(keyword);
     const candidateId = Number(candidate.id);
     const candidateSet = [
       ...ruleData.rows.filter((current) => Number(current.id) !== candidateId),
@@ -214,7 +219,7 @@ export class RuleReportReadModel {
     }
     const historyWindow = window ? transactionWindowPredicate(window) : null;
     const historyRows = window && historyWindow ? rows(db.prepare(`
-      SELECT t.month,t.type,t.counterparty,t.product,t.amount,t.category_key,t.category
+      SELECT t.month,t.type,t.counterparty,t.product,t.amount,t.category_key,t.category,t.unified_product_name
       FROM transactions t
       JOIN month_status m ON m.month=t.month AND m.status IN ('saved','locked')
       WHERE t.type IN ('支出','收入','代付') AND ${historyWindow.sql}
@@ -230,13 +235,10 @@ export class RuleReportReadModel {
         : categoryByName.get(rawCategory);
       return definition?.name ?? rawCategory;
     };
-    const affected = historyRows.filter((row) => ruleConditionKey({
-      transaction_type: text(row.type),
-      match_scope: candidate.match_scope,
-      counterparty: text(row.counterparty),
-      product: text(row.product),
-      ...readRuleAmountFields({ ...candidate })
-    }) === conditionKey && matchesRuleAmount(candidate, row.amount));
+    const affected = historyRows.filter((row) => "score" in expression && text(row.type) === candidate.transaction_type
+      && expression.score({ product: text(row.product), counterparty: text(row.counterparty),
+        unified_product_name: text(row.unified_product_name) }) !== null
+      && matchesRuleAmount(candidate, row.amount));
     const counts = new Map<string, { category_key: string | null; category: string; occurrences: number }>();
     affected.forEach((row) => {
       const key = text(row.category_key) || "__uncategorized__";
@@ -248,15 +250,12 @@ export class RuleReportReadModel {
       current.occurrences += 1;
       counts.set(key, current);
     });
-    const candidateLevel = rulePriority(candidate);
-    const higherPriority = affected.filter((row) => ruleData.matcher.matchingRules({
-      type: text(row.type),
-      counterparty: text(row.counterparty),
-      product: text(row.product),
-      amount: Number(row.amount)
-    }).some((candidate) => {
-      return rulePriority(candidate) > candidateLevel;
-    })).length;
+    const higherPriority = affected.filter((row) => {
+      const transaction = { type: text(row.type), counterparty: text(row.counterparty),
+        product: text(row.product), amount: Number(row.amount), unified_product_name: text(row.unified_product_name) };
+      const priority = rulePriority(candidate, transaction);
+      return ruleData.matcher.matchingRules(transaction).some(rule => rulePriority(rule, transaction) > priority);
+    }).length;
     return {
       transaction_count: affected.length,
       months: [...new Set(affected.map((row) => text(row.month)))].sort(),
@@ -332,6 +331,7 @@ export class RuleReportReadModel {
       const matchLevel = text(row.match_level);
       const savedRule: SavedRule = {
         id: Number(row.id),
+        keyword: text(row.keyword),
         ...readRuleAmountFields(row),
         transaction_type: text(row.transaction_type) as RuleTransactionType,
         match_scope: text(row.match_scope) as "product" | "merchant" | "merchant_product",
@@ -362,12 +362,7 @@ export class RuleReportReadModel {
 
   ruleWorkspaceShell(db: DatabaseSync) {
     const categoryData = this.context.categories(db);
-    const rawRules = rows(db.prepare(`
-      SELECT r.*,d.is_active AS category_active
-      FROM auto_rules r
-      LEFT JOIN category_definitions d ON d.category_key=r.category_key
-      ORDER BY r.id
-    `).all());
+    const rawRules = storedRuleRows(db);
     const revisionRows = rawRules.map(({ category_active: _categoryActive, ...row }) => row);
     return {
       categories_revision: categoryData.revision,

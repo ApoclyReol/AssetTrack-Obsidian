@@ -1,209 +1,189 @@
-import { ManagedModal } from "./ManagedModal";
 import { type App } from "obsidian";
-import {
-  createElement,
-  useState
-} from "react";
+import { createElement, useEffect, useMemo, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type {
-  CategoryDefinition
-} from "../types/configuration";
-import type {
-  SavedRule,
-  RuleAmountFields
-} from "../types/rules";
-import { RuleAmountConditionInput } from "./RuleAmountConditionInput";
-import { RuleRewriteInputs } from "./RuleRewriteEditor";
-import type { RuleRewriteFields } from "../types/rules";
-import { EMPTY_RULE_AMOUNT, readRuleAmountFields, ruleAmountBounds } from "../domain/ruleAmounts";
-import { AssetTrackError } from "../application/errors";
+import type { CategoryDefinition } from "../types/configuration";
+import type { Transaction } from "../types/transactions";
+import type { RuleAmountFields, SavedRule } from "../types/rules";
+import { compileKeyword, composeKeyword, type KeywordIssue } from "../domain/keywords";
+import { matchesRuleAmount, ruleAmountBounds } from "../domain/ruleAmounts";
+import { findRuleConflicts, RuleMatcher, ruleCategoryType, rulePriority } from "../domain/rules";
 import { businessLabel, displayError, t } from "../i18n";
-import { formatRuleAmount } from "./ruleAmountFormat";
-import { ruleConflictMessages } from "./rules/ruleConflictMessages";
-import { rewriteRuleFields } from "../domain/ruleRewrites";
+import { ManagedModal } from "./ManagedModal";
 import { HoverHint } from "./HoverHint";
-import { inferRuleScope, inferRuleScopeFromConditions, ruleCategoryType } from "../domain/rules";
+import { includedAmountBounds, RuleAmountConditionInput } from "./RuleAmountConditionInput";
 
 export interface RuleCreationModalOptions {
   app: App;
   categories: CategoryDefinition[];
-  suggestedAmount?: number | null;
+  sampleRows?: readonly Transaction[];
+  loadSampleRows?: () => Promise<readonly Transaction[]>;
   rules?: SavedRule[];
   confirmLabel?: string;
-  initial: Pick<SavedRule, "transaction_type" | "product" | "category_key" | "category">
-    & Partial<Pick<SavedRule, "id">>
-    & Partial<Pick<SavedRule, "match_scope" | "counterparty">> & RuleAmountFields & RuleRewriteFields;
+  initial: Pick<SavedRule, "transaction_type" | "product" | "category_key" | "category"> & Partial<SavedRule>;
   onConfirm: (rule: SavedRule) => void | Promise<void>;
 }
 
-function errorMessage(error: unknown): string {
-  if (error instanceof AssetTrackError && error.code === "revision_conflict") {
-    return t("数据已被其他窗口修改，请重新加载。", "The data changed in another window. Reload and try again.");
-  }
-  return displayError(error);
+function keywordIssue(issue: KeywordIssue): string {
+  return {
+    required: t("请输入关键词。", "Enter a keyword."),
+    term: t("请检查关键词、引号或字段名。", "Check the keyword, quotation marks, or field name."),
+    operator: t("请检查关键词之间的 AND 或 OR。", "Check the AND or OR between keywords."),
+    parenthesis: t("请补齐左右括号。", "Check that each parenthesis has a matching pair."),
+    depth: t("括号最多使用一层。", "Use only one level of parentheses."),
+    limit: t("匹配式最多包含 8 个关键词。", "Use up to eight keywords.")
+  }[issue];
 }
 
-function scopeLabel(value: SavedRule["match_scope"] | null): string {
-  return value === "merchant_product"
-    ? t("交易对手 + 商品", "Counterparty + item")
-    : value === "merchant"
-      ? t("仅交易对手", "Counterparty only")
-      : value === "product"
-        ? t("仅商品", "Item only")
-        : t("待填写", "Incomplete");
-}
+export function RuleCreationContent({ categories, rules = [], initial, confirmLabel, sampleRows, loadSampleRows, onConfirm, onClose }:
+  Omit<RuleCreationModalOptions, "app"> & { onClose: () => void }) {
+  const [type, setType] = useState(initial.transaction_type);
+  const [keyword, setKeyword] = useState(initial.keyword || composeKeyword(initial.product, initial.counterparty ?? ""));
+  const [categoryKey, setCategory] = useState(initial.category_key);
+  const [product, setProduct] = useState(initial.rewrite_product ?? "");
+  const [amount, setAmount] = useState<RuleAmountFields>(() => includedAmountBounds(initial));
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState<{ rows: readonly Transaction[] } | { error: true } | null>(null);
 
-export function RuleCreationContent({
-  categories,
-  rules = [],
-  initial,
-  suggestedAmount,
-  confirmLabel,
-  onConfirm,
-  onClose
-}: Omit<RuleCreationModalOptions, "app"> & { onClose: () => void }) {
-  const editingId = initial.id;
-  const [matchAmount, setMatchAmount] = useState<RuleAmountFields>(() => readRuleAmountFields({ ...initial }));
-  const [transactionType, setTransactionType] = useState(initial.transaction_type);
-  const [counterparty, setCounterparty] = useState(initial.counterparty ?? "");
-  const [product, setProduct] = useState(initial.product);
-  const [rewrites, setRewrites] = useState<RuleRewriteFields>({ rewrite_merchant: initial.rewrite_merchant ?? "",
-    rewrite_product: initial.rewrite_product ?? "", rewrite_empty_mode: initial.rewrite_empty_mode ?? "preserve" });
-  const [categoryKey, setCategoryKey] = useState(initial.category_key);
-  const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
-  const inferredMatchScope = inferRuleScopeFromConditions({
-    counterparty,
-    product
-  });
-  const availableCategories = categories.filter((category) =>
-    category.is_active && category.transaction_type === ruleCategoryType(transactionType)
-  );
-
-  const buildRule = (): SavedRule | null => {
-    if (!ruleAmountBounds(matchAmount)) {
-      setMessage(t("请输入有效金额或区间，最多两位小数。", "Enter a valid amount or range with up to two decimals."));
-      return null;
-    }
-    const nextCounterparty = counterparty.trim();
-    const nextProduct = product.trim();
-    const nextMatchScope = inferRuleScopeFromConditions({
-      counterparty: nextCounterparty,
-      product: nextProduct
+  useEffect(() => {
+    if (!loadSampleRows || sampleRows) return;
+    let active = true;
+    void loadSampleRows().then(rows => {
+      if (active) setPreview({ rows });
+    }, () => {
+      if (active) setPreview({ error: true });
     });
-    const category = availableCategories.find((item) => item.category_key === categoryKey);
-    if (!nextMatchScope) {
-      setMessage(t("请至少填写交易对手或商品条件。", "Enter at least a counterparty or item condition."));
-      return null;
-    }
-    if (!category) {
-      setMessage(t("请选择与收支类型匹配的启用分类。", "Choose an active category matching the transaction type."));
-      return null;
-    }
-    return {
-      ...(editingId ? { id: editingId } : {}),
-      ...matchAmount,
-      transaction_type: transactionType,
-      match_scope: nextMatchScope,
-      counterparty: nextCounterparty,
-      product: nextProduct,
-      category_key: category.category_key,
-      category: category.name,
-      rewrite_merchant: rewrites.rewrite_merchant?.trim() ?? "",
-      rewrite_product: rewrites.rewrite_product?.trim() ?? "",
-      rewrite_empty_mode: rewrites.rewrite_empty_mode ?? "preserve"
-    };
-  };
+    return () => { active = false; };
+  }, [loadSampleRows, sampleRows]);
 
-  const category = availableCategories.find((item) => item.category_key === categoryKey);
-  const candidate: SavedRule = { ...matchAmount, ...rewrites, id: editingId,
-    transaction_type: transactionType, match_scope: inferredMatchScope ?? "product",
-    product: product.trim(), counterparty: counterparty.trim(), category_key: categoryKey,
-    category: category?.name ?? "" };
-  const nextRules = [...rules.filter((rule) => !editingId || rule.id !== editingId), candidate];
-  const conflicts = inferredMatchScope && ruleAmountBounds(matchAmount)
-    ? ruleConflictMessages(nextRules).filter((conflict) => conflict.indexes.includes(nextRules.length - 1)) : [];
-  const conflictingRules = [...new Set(conflicts.flatMap((conflict) => conflict.indexes))]
-    .filter((index) => index < nextRules.length - 1)
-    .map((index) => ({ rule: nextRules[index], index }));
-  const after = rewriteRuleFields(rewrites, { counterparty, product });
-
+  const typeCategories = categories.filter(item => item.is_active && item.transaction_type === ruleCategoryType(type));
+  const selected = typeCategories.find(item => item.category_key === categoryKey);
+  const bounds = ruleAmountBounds(amount);
+  const expression = useMemo(() => compileKeyword(keyword), [keyword]);
+  const availableRows = sampleRows ?? (preview && "rows" in preview ? preview.rows : undefined);
+  const matched = availableRows && "score" in expression && bounds ? availableRows.filter(row => row.type === type
+    && expression.score(row) !== null && matchesRuleAmount(amount, row.amount)) : [];
+  const candidate: SavedRule | null = selected && bounds && "text" in expression ? {
+    ...amount, ...(initial.id == null ? {} : { id: initial.id }), transaction_type: type, keyword: expression.text,
+    product: expression.text, category_key: selected.category_key, category: selected.name, rewrite_product: product.trim()
+  } : null;
+  const existing = rules.filter(rule => rule !== initial && (initial.id == null || rule.id !== initial.id))
+    .map(rule => ({ ...rule, keyword: rule.keyword || composeKeyword(rule.product, rule.counterparty ?? "") }));
+  const conflicts = candidate ? findRuleConflicts([...existing, candidate])
+    .find(conflict => conflict.rule_rows?.includes(existing.length + 1)) : undefined;
+  const other = conflicts?.rule_rows?.find(index => index <= existing.length);
+  const staticConflict = other === undefined ? undefined : existing[other - 1];
+  const observedConflict = (() => {
+    if (!candidate || !matched.length || !existing.length || staticConflict) return undefined;
+    const matcher = new RuleMatcher(existing);
+    for (const row of matched) {
+      const priority = rulePriority(candidate, row);
+      const competitors = matcher.matchingRules(row).map(rule => ({ rule, priority: rulePriority(rule, row) }));
+      if (competitors.some(item => item.priority > priority)) continue;
+      const tied = competitors.find(item => item.priority === priority && item.rule.category_key !== candidate.category_key);
+      if (tied) return tied.rule;
+    }
+    return undefined;
+  })();
+  const conflictRule = staticConflict ?? observedConflict;
+  const overlap = conflicts?.kind === "amount-overlap" ? conflicts : undefined;
+  const price = (minor: number) => `¥${(minor / 100).toFixed(2)}`;
+  const overlapText = overlap && overlap.overlap_min_minor !== undefined
+    ? overlap.overlap_max_minor == null ? `≥ ${price(overlap.overlap_min_minor)}`
+      : `${price(overlap.overlap_min_minor)}–${price(overlap.overlap_max_minor)}`
+    : "";
+  const reference = conflictRule?.id ? `#${conflictRule.id}` : t("草稿", "draft");
   const submit = async () => {
-    const rule = buildRule();
-    if (!rule || conflicts.length) return;
-    setLoading(true);
-    setMessage("");
+    if (!candidate || conflictRule || saving) return;
+    setSaving(true);
+    setError("");
     try {
-      await onConfirm(rule);
+      await onConfirm(candidate);
       onClose();
-    } catch (error) {
-      setMessage(errorMessage(error));
+    } catch (reason) {
+      setError(displayError(reason));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
-
-  return <div className="asset-track-rule-create-content" data-asset-track-busy={loading}>
-    <div className="asset-track-rule-create-scroll">
-    {message && <p className="asset-track-rule-history-message" role="alert">{message}</p>}
-    <div className="asset-track-rule-create-columns">
-    <section><h3>{t("匹配条件", "Match conditions")} <HoverHint content={t("按商品、交易对手或两者共同匹配。金额可限定适用范围。精确金额优先于区间和不限金额，同档组合优先于商品和交易对手。", "Match an item, counterparty, or both. Exact amounts take precedence over ranges and unrestricted amounts; combined conditions take precedence within each tier.")}><span className="asset-track-help-icon" tabIndex={0}>?</span></HoverHint></h3>
-    <label>{t("收支", "Type")}
-      <select disabled={loading} value={transactionType} onChange={(event) => {
-        const next = event.target.value as SavedRule["transaction_type"];
-        setTransactionType(next);
-        setCategoryKey("");
-      }}>
-        <option value="支出">{businessLabel("支出")}</option>
-        <option value="收入">{businessLabel("收入")}</option>
-        <option value="代付">{businessLabel("代付")}</option>
-      </select>
-    </label>
-    <label>{t("交易对手条件", "Counterparty condition")}
-      <input disabled={loading} value={counterparty} onChange={(event) => setCounterparty(event.target.value)} />
-    </label>
-    <label>{t("商品", "Item")}
-      <input disabled={loading} value={product} onChange={(event) => setProduct(event.target.value)} />
-    </label>
-    <fieldset className="asset-track-rule-definition-section"><legend>{t("金额条件", "Amount condition")}</legend>
-    <div className="asset-track-amount-field">
-      <RuleAmountConditionInput value={matchAmount} onChange={setMatchAmount} label={t("金额条件", "Amount condition")} />
+  const syntaxError = "issue" in expression && expression.issue !== "required" ? keywordIssue(expression.issue) : "";
+  const tooEarlyForPreview = !bounds || "issue" in expression;
+  return <div className="asset-track-rule-create-content asset-track-keyword-rule" data-asset-track-busy={saving}>
+    <div className="asset-track-keyword-columns">
+      <section className="asset-track-keyword-column">
+        <h3>{t("匹配条件", "Match conditions")}</h3>
+        <label>{t("收支类型", "Transaction type")}
+          <select disabled={saving} value={type} onChange={(event) => {
+            setType(event.target.value as SavedRule["transaction_type"]);
+            setCategory("");
+          }}>
+            {(["支出", "收入", "代付"] as const).map(value => <option key={value} value={value}>{businessLabel(value)}</option>)}
+          </select>
+        </label>
+        <div className="asset-track-keyword-condition">
+          <div className="asset-track-keyword-label">
+            <strong>{t("关键词", "Keyword")}</strong>
+            <HoverHint content={<span className="asset-track-keyword-help-copy">
+              <strong>{t("关键词怎么写", "How to write keywords")}</strong>
+              <span>{t("直接输入关键词，会查找商品和交易对方。", "Plain keywords search the item and counterparty.")}</span>
+              <span><b>{t("任一词", "Either term")}</b><code>{t("瑞幸 OR 蜜雪冰城", "Coffee OR Tea")}</code></span>
+              <span><b>{t("同时满足", "Both terms")}</b><code>{t("瑞幸 AND 拿铁", "Coffee AND Latte")}</code></span>
+              <span><b>{t("排除某词", "Exclude a term")}</b><code>{t("瑞幸 AND NOT 储值", "Coffee AND NOT Voucher")}</code></span>
+              <span><b>{t("指定字段", "Specific fields")}</b><br />
+                <code>{t('商品:"午餐"', '商品:"Lunch"')}</code> <code>{t('交易对方:"食堂"', '交易对方:"Café"')}</code> <code>{t('项目:"聚餐"', '项目:"Dinner"')}</code>
+              </span>
+              <small>{t("可用一层括号组合条件，最多 8 个关键词。", "Use one level of parentheses and up to eight keywords.")}</small>
+            </span>}>
+              <span className="asset-track-inline-question" tabIndex={0} aria-label={t("关键词写法说明", "Keyword syntax help")}>?</span>
+            </HoverHint>
+          </div>
+          <textarea rows={2} aria-label={t("关键词", "Keyword")} aria-invalid={Boolean(syntaxError)} value={keyword}
+            disabled={saving} spellCheck={false} onChange={event => setKeyword(event.target.value)}
+            placeholder={t("例如 瑞幸 OR 蜜雪冰城", "Example: Coffee OR Tea")} />
+          {syntaxError && <small role="alert">{syntaxError}</small>}
+        </div>
+        <RuleAmountConditionInput value={amount} onChange={setAmount} disabled={saving} label={t("金额条件", "Amount condition")} />
+      </section>
+      <section className="asset-track-keyword-column">
+        <h3>{t("分类结果", "Classification result")}</h3>
+        <label>{t("目标分类", "Target category")}
+          <select value={categoryKey} disabled={saving} onChange={(event) => setCategory(event.target.value)}>
+            <option value="">{t("请选择分类", "Choose category")}</option>
+            {typeCategories.map(item => <option key={item.category_key} value={item.category_key}>{item.name}</option>)}
+          </select>
+        </label>
+        <div className="asset-track-keyword-condition">
+          <label>{t("项目名（选填）", "Project name (optional)")}
+            <input value={product} disabled={saving} onChange={event => setProduct(event.target.value)} />
+          </label>
+          <small>{t("用此名称汇总流水，逐笔商品名保留。", "Group matching entries under this name and keep their item names.")}</small>
+        </div>
+        {Boolean(sampleRows || loadSampleRows) && <div className="asset-track-keyword-preview">
+          <div><strong>{t("本月命中", "Matches this month")}</strong>
+            {availableRows && !tooEarlyForPreview && <small role="status">{t(`${matched.length} 笔`, `${matched.length} entries`)}</small>}
+          </div>
+          {availableRows && !tooEarlyForPreview && (matched.length ? <ul>
+            {matched.slice(0, 3).map((row, index) => <li key={row.id ?? index}>
+              <span>{row.product || "—"}{row.counterparty && <small> · {row.counterparty}</small>}</span>
+              <span>{price(Math.round(row.amount * 100))}</span>
+            </li>)}
+          </ul> : <small>{t("本月没有命中流水。", "No matches this month.")}</small>)}
+          {!availableRows && <small>{preview && "error" in preview ? t("本月流水预览暂不可用。", "Monthly preview is unavailable.")
+            : t("正在读取本月流水…", "Loading this month's transactions…")}</small>}
+        </div>}
+      </section>
     </div>
-    {suggestedAmount != null && Number.isSafeInteger(suggestedAmount) && suggestedAmount >= 0 && <button type="button" disabled={loading} onClick={() => setMatchAmount({ ...EMPTY_RULE_AMOUNT, match_amount_minor: suggestedAmount })}>
-      {t(`使用当前单笔金额 ${(suggestedAmount / 100).toFixed(2)}`, `Use current transaction amount ${(suggestedAmount / 100).toFixed(2)}`)}
-    </button>}
-    </fieldset>
-    <small>{scopeLabel(inferredMatchScope)}</small>
-    </section>
-    <section><h3>{t("处理结果", "Result")}</h3>
-    <label>{t("目标分类", "Target category")}
-      <select disabled={loading} value={categoryKey} onChange={(event) => setCategoryKey(event.target.value)}>
-        <option value="">{t("请选择分类", "Choose category")}</option>
-        {availableCategories.map((item) => <option key={item.category_key} value={item.category_key}>{item.name}</option>)}
-      </select>
-    </label>
-    <RuleRewriteInputs value={rewrites} onChange={setRewrites} disabled={loading} />
-    <dl className="asset-track-rule-result-fields">
-      <dt>{t("交易对手", "Counterparty")}</dt><dd className={after.counterparty !== counterparty ? "asset-track-rule-field-changed" : ""}>{after.counterparty || "—"}</dd>
-      <dt>{t("商品", "Item")}</dt><dd className={after.product !== product ? "asset-track-rule-field-changed" : ""}>{after.product || "—"}</dd>
-      <dt>{t("分类", "Category")}</dt><dd className={category?.name !== initial.category ? "asset-track-rule-field-changed" : ""}>{category?.name || "—"}</dd>
-    </dl>
-    </section></div>
-    {editingId != null && <small>{t(`更新规则 #${editingId}`, `Update rule #${editingId}`)}</small>}
-    </div>
-    {conflictingRules.length > 0 && <div className="asset-track-rule-conflict-notice" role="alert">
-      {conflictingRules.map(({ rule, index }) => <p key={index}>
-        {t(`与${rule.id != null ? `规则#${rule.id}` : `新规则${index + 1}`}冲突，`,
-          `Conflicts with ${rule.id != null ? `rule #${rule.id}` : `new rule ${index + 1}`}, `)}
-        {inferRuleScope(rule) !== "merchant" && rule.product ? rule.product : t("不限商品", "Any item")}
-        {" · "}{inferRuleScope(rule) !== "product" && rule.counterparty ? rule.counterparty : t("不限交易对手", "Any counterparty")}
-        {" · "}{formatRuleAmount(rule)}
-        {t(`，已归类到「${rule.category || "未分类"}」。`, `, assigned to “${rule.category || "Uncategorized"}”.`)}
-      </p>)}
-    </div>}
+    {conflictRule && <p className="asset-track-keyword-conflict" role="alert">
+      {t(`与规则 ${reference} 冲突，${overlapText ? `在 ${overlapText} ` : ""}已归类到「${conflictRule.category}」。`,
+        `Conflicts with rule ${reference}${overlapText ? ` at ${overlapText}` : ""}, categorized as “${conflictRule.category}”.`)}
+    </p>}
+    {error && <p className="asset-track-keyword-conflict" role="alert">{error}</p>}
     <div className="asset-track-rule-create-actions">
-      <button type="button" className="mod-cta" disabled={loading || conflicts.length > 0} onClick={() => void submit()}>{loading ? t("正在保存…", "Saving…") : confirmLabel ?? t("确认保存规则", "Save rule")}</button>
-      <button type="button" disabled={loading} onClick={onClose}>{t("取消", "Cancel")}</button>
+      <button type="button" onClick={onClose} disabled={saving}>{t("取消", "Cancel")}</button>
+      <button type="button" className="mod-cta" onClick={() => void submit()}
+        disabled={saving || !candidate || Boolean(conflictRule)}>
+        {confirmLabel ?? t("确认保存规则", "Save rule")}
+      </button>
     </div>
   </div>;
 }
@@ -227,8 +207,9 @@ export class RuleCreationModal extends ManagedModal {
     this.root.render(createElement(RuleCreationContent, {
       categories: this.options.categories,
       rules: this.options.rules,
+      sampleRows: this.options.sampleRows,
+      loadSampleRows: this.options.loadSampleRows,
       confirmLabel: this.options.confirmLabel,
-      suggestedAmount: this.options.suggestedAmount,
       initial: this.options.initial,
       onConfirm: this.options.onConfirm,
       onClose: () => this.completeClose()

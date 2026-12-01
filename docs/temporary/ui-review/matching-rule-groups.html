@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asset Track · 匹配规则样稿</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #262a33; --panel: #21252e; --surface: #262a34; --details: #242832;
+      --line: #3a404d; --header: #343947; --button: #363b49; --hover: #454b5b;
+      --text: #e6e8f0; --muted: #a9afbf; --accent: #c29cff; --primary: #713bd2;
+      --gold: #ecc578; --warning: #f3c487; --danger: #ffc1c8;
+      --action-col: 234px;
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--page); }
+    h1, h2, p { margin: 0; }
+    button, input, select { font: inherit; color: inherit; }
+    button {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 32px; padding: 4px 11px; border: 1px solid transparent;
+      border-radius: 7px; background: var(--button); cursor: pointer; white-space: nowrap;
+    }
+    button:hover { background: var(--hover); }
+    button:disabled { opacity: .46; cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    button.primary { color: #fff; background: var(--primary); }
+    button.primary:not(:disabled):hover { background: #8451dc; }
+    .workspace { max-width: 1260px; margin: auto; padding: 26px 22px; }
+    .workspace-heading { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }
+    h1 { color: var(--accent); font-size: 23px; font-weight: 700; }
+    .workspace-heading span { color: var(--muted); font-size: 13px; }
+    .panel { padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 13px; }
+    h2 { color: var(--gold); font-size: 16px; font-weight: 680; }
+    .panel-tools, .actions { display: flex; align-items: center; gap: 7px; }
+    .panel-tools { flex-wrap: wrap; }
+    .search { width: clamp(160px, 26vw, 246px); }
+    .search input {
+      width: 100%; height: 32px; padding: 4px 10px; border: 1px solid var(--line);
+      border-radius: 7px; background: var(--surface); font-size: 13px;
+    }
+    .search input::placeholder { color: var(--muted); font-size: inherit; }
+    .table-scroll { overflow: auto; max-height: calc(100dvh - 140px); border: 1px solid var(--line); border-radius: 8px; }
+    table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; text-align: start; }
+    .summary { min-width: 655px; }
+    col.project-col { width: 31%; }
+    col.count-col { width: 13%; }
+    col.actions-col { width: var(--action-col); }
+    col.id-col { width: 77px; }
+    col.type-col { width: 86px; }
+    col.amount-col { width: 124px; }
+    th, td { padding: 7px 13px; vertical-align: middle; border-block-end: 1px solid var(--line); }
+    th { font-weight: 600; }
+    .summary > thead > tr > th { position: sticky; z-index: 1; top: 0; background: var(--panel); }
+    .head-label {
+      display: flex; align-items: center; justify-content: inherit; width: 100%; min-height: 30px; gap: 6px;
+      padding: 4px 9px; border-radius: 6px; font-weight: 600; background: var(--header); text-align: inherit;
+    }
+    .head-label[aria-pressed="true"] { color: var(--accent); }
+    .center { text-align: center; justify-content: center; }
+    .summary-row td { height: 46px; background: var(--surface); }
+    .summary-row.is-open td { background: #302d3f; }
+    .summary-row.is-open td:first-child { box-shadow: inset 3px 0 var(--accent); }
+    .project-name { display: block; font-weight: 650; overflow-wrap: anywhere; }
+    .num { font-variant-numeric: tabular-nums; }
+    .categories { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; overflow-wrap: anywhere; }
+    .conflict { color: var(--warning); font-size: 12px; }
+    .muted { color: var(--muted); }
+    .actions { justify-content: center; white-space: nowrap; }
+    .summary-actions { display: grid; grid-template-columns: 54px 76px 54px; justify-content: center; }
+    .actions button { min-height: 30px; padding-inline: 8px; font-size: 13px; }
+    .delete:hover { color: var(--danger); background: #4a3540; }
+    .details-cell { padding: 0 0 0 12px; background: #302d3f; }
+    .details { background: var(--details); font-size: 13px; }
+    .details th, .details td { padding-block: 5px; }
+    .details .head-label { min-height: 27px; background: #303444; }
+    .details td { height: 36px; }
+    .details tr:last-child td { border-block-end: 0; }
+    .details .condition { overflow-wrap: anywhere; }
+    .details .amount { text-align: center; white-space: nowrap; }
+    .details .actions button { min-height: 26px; }
+    .empty { padding: 24px; text-align: center; color: var(--muted); }
+    dialog {
+      width: min(480px, calc(100% - 24px)); padding: 20px; border: 1px solid var(--line);
+      border-radius: 12px; color: var(--text); background: var(--surface);
+    }
+    dialog::backdrop { background: #10111abb; }
+    dialog h2 { color: var(--text); font-size: 18px; margin-bottom: 14px; }
+    dialog p { color: var(--muted); }
+    .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .fields label { display: grid; gap: 4px; }
+    .fields input, .fields select {
+      width: 100%; min-height: 33px; padding: 5px 8px; border: 1px solid var(--line);
+      border-radius: 6px; background: var(--panel);
+    }
+    .wide { grid-column: 1 / -1; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 16px; }
+    .danger { background: #873b50; color: #fff; }
+    .danger:hover { background: #a24760; }
+    @media (max-width: 650px) {
+      .workspace { padding: 14px 10px; }
+      .panel { padding: 11px; }
+      .table-scroll { max-height: calc(100dvh - 176px); }
+    }
+  </style>
+</head>
+<body>
+  <main class="workspace">
+    <header class="workspace-heading"><h1>Asset Track</h1><span>配置</span></header>
+    <section class="panel" aria-labelledby="rules-title">
+      <div class="toolbar">
+        <h2 id="rules-title">匹配规则</h2>
+        <div class="panel-tools">
+          <div class="search"><input type="search" id="search" aria-label="查找规则" placeholder="查找关键词、分类或项目" autocomplete="off"></div>
+          <button type="button" id="create">新建规则</button>
+          <button type="button" id="reload">重载</button>
+          <button type="button" class="primary" id="save" disabled>保存规则</button>
+        </div>
+      </div>
+      <div class="table-scroll" role="region" aria-label="匹配规则表格">
+        <table class="summary" aria-label="按项目查看规则">
+          <colgroup><col class="project-col"><col class="count-col"><col><col class="actions-col"></colgroup>
+          <thead id="summary-head"></thead>
+          <tbody id="groups"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="rule-dialog" aria-labelledby="rule-dialog-title">
+    <form id="rule-form">
+      <h2 id="rule-dialog-title">新建规则</h2>
+      <div class="fields">
+        <label class="wide">关键词<input name="keyword" required></label>
+        <label><span id="rule-type-label">收支</span><select name="type" aria-labelledby="rule-type-label"><option>支出</option><option>收入</option><option>代付</option></select></label>
+        <label><span id="rule-category-label">分类</span><select name="category" required aria-labelledby="rule-category-label"><option value="">选择分类</option><option>餐饮改善</option><option>餐饮基础</option><option>日用消费</option><option>交通通勤</option><option>其他收入</option></select></label>
+        <label>金额条件<input name="amount" placeholder="不限"></label>
+        <label>项目名（可选）<input name="project"></label>
+      </div>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button type="submit" class="primary">应用到草稿</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form id="delete-form">
+      <h2 id="delete-title">删除规则</h2>
+      <p id="delete-description"></p>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button type="submit" class="danger">删除规则</button></div>
+    </form>
+  </dialog>
+
+  <script>
+    const demo = [
+      { id: 58, type: '支出', keyword: '社区超市', amount: '', category: '餐饮改善', project: '超市' },
+      { id: 59, type: '支出', keyword: '校园便利店', amount: '', category: '餐饮改善', project: '超市' },
+      { id: 96, type: '支出', keyword: '商品:"零食拼装" AND 交易对方:"街角门店"', amount: '¥2.00–50.00', category: '餐饮改善', project: '超市' },
+      { id: 104, type: '支出', keyword: '周末农贸市场', amount: '', category: '餐饮改善', project: '超市' },
+      { id: 69, type: '支出', keyword: '网约车', amount: '', category: '交通通勤', project: '打车' },
+      { id: 72, type: '支出', keyword: '火锅 OR 烤肉', amount: '', category: '餐饮改善', project: '聚餐' },
+      { id: 85, type: '支出', keyword: '项目:聚餐 AND 交易对方:食堂', amount: '≤ ¥30.00', category: '餐饮基础', project: '聚餐' },
+      { id: 90, type: '支出', keyword: '拿铁 OR 美式', amount: '', category: '餐饮改善', project: '咖啡' },
+      { id: 94, type: '支出', keyword: '地铁乘车', amount: '', category: '交通通勤', project: '' }
+    ];
+    const search = document.getElementById('search');
+    const groups = document.getElementById('groups');
+    const summaryHead = document.getElementById('summary-head');
+    const ruleDialog = document.getElementById('rule-dialog');
+    const ruleForm = document.getElementById('rule-form');
+    const deleteDialog = document.getElementById('delete-dialog');
+    const save = document.getElementById('save');
+    const openedGroups = new Map([['超市', true]]);
+    const searchOpened = new Map();
+    const collator = new Intl.Collator('zh-CN', { numeric: true });
+    let stored = structuredClone(demo);
+    let rules = structuredClone(stored);
+    let nextId = Math.max(...demo.map(rule => rule.id)) + 1;
+    let parentSort = { field: 'count', direction: 'desc' };
+    let childSort = { field: 'id', direction: 'asc' };
+    let editingId = null;
+    let deletingIds = [];
+    const escape = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+    function head(field, label, sort, scope, centered = false) {
+      if (!field) return `<th scope="col" class="center"><span class="head-label">${label}</span></th>`;
+      const selected = field === sort.field;
+      const direction = selected ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none';
+      const arrow = selected ? (sort.direction === 'asc' ? ' ↑' : ' ↓') : '';
+      return `<th scope="col" class="${centered ? 'center' : ''}" aria-sort="${direction}">
+        <button class="head-label" type="button" data-sort="${scope}" data-field="${field}" aria-pressed="${selected}">${label}${arrow}</button></th>`;
+    }
+
+    function bySort(sort) {
+      const multiplier = sort.direction === 'asc' ? 1 : -1;
+      return (a, b) => {
+        const left = a[sort.field];
+        const right = b[sort.field];
+        return multiplier * (typeof left === 'number' && typeof right === 'number' ? left - right : collator.compare(left, right));
+      };
+    }
+
+    function renderDetails(label, members) {
+      const columns = [['id', '编号', true], ['type', '收支', true], ['keyword', '关键词'], ['amount', '金额条件', true], ['', '操作']];
+      return `<tr><td colspan="4" class="details-cell"><table class="details" aria-label="${escape(label)}规则明细">
+        <colgroup><col class="id-col"><col class="type-col"><col><col class="amount-col"><col class="actions-col"></colgroup>
+        <thead><tr>${columns.map(([field, title, centered]) => head(field, title, childSort, 'child', centered)).join('')}</tr></thead>
+        <tbody>${[...members].sort(bySort(childSort)).map(rule => `<tr>
+          <td class="center num muted">${rule.id}</td><td class="center">${escape(rule.type)}</td>
+          <td class="condition">${escape(rule.keyword)}</td><td class="amount num ${rule.amount ? '' : 'muted'}">${escape(rule.amount || '不限')}</td>
+          <td><div class="actions"><button type="button" data-action="edit" data-id="${rule.id}">编辑</button>
+          <button type="button" class="delete" data-action="delete" data-id="${rule.id}">删除</button></div></td>
+        </tr>`).join('')}</tbody></table></td></tr>`;
+    }
+
+    function render() {
+      const query = search.value.trim().toLocaleLowerCase('zh-CN');
+      const buckets = new Map();
+      for (const rule of rules) {
+        if (!buckets.has(rule.project)) buckets.set(rule.project, []);
+        buckets.get(rule.project).push(rule);
+      }
+      const rows = Array.from(buckets, ([project, all]) => ({
+        project, all, count: all.length, category: [...new Set(all.map(rule => rule.category))].join('、'),
+        visible: all.filter(rule => [rule.keyword, rule.project, rule.category, rule.id].some(value => String(value).toLocaleLowerCase('zh-CN').includes(query)))
+      })).filter(group => group.visible.length).sort((left, right) => {
+        if (!left.project || !right.project) return Number(!left.project) - Number(!right.project);
+        return bySort(parentSort)(left, right) || collator.compare(left.project, right.project);
+      });
+      const columns = [['project', '项目'], ['count', '规则数量', true], ['category', '分类'], ['', '操作']];
+      summaryHead.innerHTML = `<tr>${columns.map(([field, title, centered]) => head(field, title, parentSort, 'parent', centered)).join('')}</tr>`;
+      groups.innerHTML = rows.map(group => {
+        const open = query ? (searchOpened.get(group.project) ?? true) : (openedGroups.get(group.project) ?? !group.project);
+        const label = group.project || '未设置项目';
+        const project = escape(group.project);
+        const conflicts = [...new Set(group.all.map(rule => rule.type))].filter(type =>
+          new Set(group.all.filter(rule => rule.type === type).map(rule => rule.category)).size > 1);
+        return `<tr class="summary-row ${open ? 'is-open' : ''}">
+          <td><span class="project-name ${group.project ? '' : 'muted'}">${escape(label)}</span></td>
+          <td class="center num">${group.count}${query && group.visible.length < group.count ? `<small class="muted">（匹配 ${group.visible.length}）</small>` : ''}</td>
+          <td><div class="categories">${escape(group.category)}${group.project && conflicts.length ? `<small class="conflict">${escape(conflicts.join('、'))}分类不一致</small>` : ''}</div></td>
+          <td><div class="actions summary-actions">
+            <button type="button" data-action="toggle" data-project="${project}" aria-expanded="${open}">${open ? '收起' : '展开'}</button>
+            <button type="button" data-action="add" data-project="${project}">新建规则</button>
+            ${group.project ? `<button type="button" class="delete" data-action="delete-group" data-project="${project}" aria-label="删除${escape(label)}组的规则">删除</button>` : ''}
+          </div></td>
+        </tr>${open ? renderDetails(label, group.visible) : ''}`;
+      }).join('') || '<tr><td colspan="4" class="empty">没有匹配的规则。</td></tr>';
+    }
+
+    function openRule(project = '', current = null) {
+      const related = project ? rules.filter(rule => rule.project === project) : [];
+      const type = current?.type ?? (related.some(rule => rule.type === '支出') ? '支出' : related[0]?.type ?? '支出');
+      const categories = [...new Set(related.filter(rule => rule.type === type).map(rule => rule.category))];
+      editingId = current?.id ?? null;
+      ruleDialog.querySelector('h2').textContent = current ? '编辑规则' : '新建规则';
+      ruleForm.reset();
+      ruleForm.elements.namedItem('keyword').value = current?.keyword ?? '';
+      ruleForm.elements.namedItem('type').value = type;
+      ruleForm.elements.namedItem('category').value = current?.category ?? (categories.length === 1 ? categories[0] : '');
+      ruleForm.elements.namedItem('amount').value = current?.amount ?? '';
+      ruleForm.elements.namedItem('project').value = current?.project ?? project;
+      ruleDialog.showModal();
+    }
+
+    search.addEventListener('input', () => { searchOpened.clear(); render(); });
+    document.getElementById('create').addEventListener('click', () => openRule());
+    document.getElementById('reload').addEventListener('click', () => { rules = structuredClone(stored); save.disabled = true; render(); });
+    save.addEventListener('click', () => { stored = structuredClone(rules); save.disabled = true; });
+    document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
+    document.querySelector('.summary').addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const { sort, field, action, project, id } = button.dataset;
+      if (sort) {
+        const current = sort === 'parent' ? parentSort : childSort;
+        const next = { field, direction: current.field === field && current.direction === 'asc' ? 'desc' : 'asc' };
+        if (sort === 'parent') parentSort = next;
+        else childSort = next;
+        render();
+      } else if (action === 'toggle') {
+        const visibility = search.value.trim() ? searchOpened : openedGroups;
+        visibility.set(project, button.getAttribute('aria-expanded') !== 'true');
+        render();
+      } else if (action === 'add') openRule(project);
+      else if (action === 'edit') openRule('', rules.find(rule => rule.id === Number(id)));
+      else if (action === 'delete' || action === 'delete-group') {
+        deletingIds = action === 'delete' ? [Number(id)] : rules.filter(rule => rule.project === project).map(rule => rule.id);
+        document.getElementById('delete-description').textContent = action === 'delete'
+          ? `将从草稿中删除规则 #${id}。` : `将从草稿中删除「${project}」组的全部 ${deletingIds.length} 条规则。`;
+        deleteDialog.showModal();
+      }
+    });
+
+    ruleForm.addEventListener('submit', event => {
+      event.preventDefault();
+      const fields = Object.fromEntries([...new FormData(ruleForm)].map(([name, value]) => [name, value.trim()]));
+      if (!fields.keyword) return;
+      if (editingId === null) rules.push({ id: nextId++, ...fields });
+      else rules = rules.map(rule => rule.id === editingId ? { ...rule, ...fields } : rule);
+      openedGroups.set(fields.project, true);
+      save.disabled = false;
+      ruleDialog.close();
+      render();
+    });
+    document.getElementById('delete-form').addEventListener('submit', event => {
+      event.preventDefault();
+      rules = rules.filter(rule => !deletingIds.includes(rule.id));
+      save.disabled = false;
+      deleteDialog.close();
+      render();
+    });
+    render();
+  </script>
+</body>
+</html>

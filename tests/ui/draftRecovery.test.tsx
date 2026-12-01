@@ -168,6 +168,8 @@ function monthApi(overrides: Partial<MonthEditorPort> = {}): MonthEditorPort {
     deleteMonth: vi.fn().mockResolvedValue({}),
     saveMonth: vi.fn().mockResolvedValue(monthWorkspace(1)),
     saveMonthSection: vi.fn().mockResolvedValue(monthWorkspace(1)),
+    editTransaction: vi.fn().mockResolvedValue(monthWorkspace(1)),
+    editDebt: vi.fn().mockResolvedValue(monthWorkspace(1)),
     validateTransactions: vi.fn().mockResolvedValue({ issues: [] }),
     previewTransactionMerge: vi.fn(),
     previewTransactionOperation: vi.fn(),
@@ -270,6 +272,12 @@ describe("editor draft restoration", () => {
 
     await waitFor(() => expect((monthSelect as HTMLSelectElement).value).toBe("2026-09"));
     expect(month).toHaveBeenCalledWith("2026-09");
+
+    fireEvent.click(screen.getByRole("button", { name: "配置" }));
+    const configuration = await screen.findByRole("navigation", { name: "配置子导航" });
+    const tabs = within(configuration).getAllByRole("button");
+    expect(tabs.map(button => button.textContent)).toEqual(["分类设计", "匹配规则", "商品总览", "数据健康"]);
+    expect(tabs[0].classList.contains("is-active")).toBe(true);
   });
 
   it("jumps to a created month and reloads the previous month after deletion", async () => {
@@ -371,7 +379,7 @@ describe("editor draft restoration", () => {
     await waitFor(() => expect((monthSelect as HTMLSelectElement).value).toBe("2026-08"));
     expect(deleteMonth).toHaveBeenCalledWith("2026-09", expect.any(Number));
     expect(month).toHaveBeenLastCalledWith("2026-08");
-    expect(screen.getByDisplayValue("恢复商品")).toBeTruthy();
+    expect(await screen.findByRole("textbox", { name: "项目 恢复商品" })).toBeTruthy();
   });
 
   it("restores a month draft and reports an external revision change", async () => {
@@ -414,8 +422,8 @@ describe("editor draft restoration", () => {
       />
     );
 
-    expect(screen.getByDisplayValue("恢复商品")).toBeTruthy();
-    expect(screen.getByDisplayValue("恢复借款")).toBeTruthy();
+    expect(screen.getByText("恢复商品")).toBeTruthy();
+    expect(screen.getByText("恢复借款")).toBeTruthy();
     await waitFor(() => expect(screen.getByText(
       "草稿已恢复，但其他窗口已修改当前月份；重新加载前不能覆盖保存。"
     )).toBeTruthy());
@@ -465,11 +473,40 @@ describe("editor draft restoration", () => {
     );
 
     expect(within(document.querySelector(".asset-track-category-table") as HTMLElement).getByDisplayValue("恢复分类")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "分类定义" })).toBeTruthy();
     expect(onSessionChange).toHaveBeenCalledWith(expect.objectContaining({
       kind: "rules",
       category_dirty: true,
       rule_dirty: false
     }));
+  });
+
+  it("confirms removal of a project's rules from the draft while preserving unrelated rules", async () => {
+    const workspace = ruleWorkspaceWithRule();
+    workspace.rules = [
+      { ...workspace.rules[0], rewrite_product: "聚餐" },
+      { ...workspace.rules[0], id: 2, keyword: "火锅", rewrite_product: "聚餐" },
+      { ...workspace.rules[0], id: 4, keyword: "聚餐" },
+      { ...workspace.rules[0], id: 3, keyword: "单条规则" }
+    ];
+    const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const saveRules = vi.fn();
+    const api = configurationApi({
+      ruleWorkspaceShell: vi.fn().mockResolvedValue(workspace),
+      ruleWorkspaceAnalytics: vi.fn().mockResolvedValue(workspace),
+      saveRules
+    });
+    render(<RulesEditor app={{} as App} api={api} hostWindow={window} dataVersion={0}
+      initialDraft={{ kind: "rules", workspace, category_dirty: false, rule_dirty: true, analytics_ready: true, active_section: "matching" }}
+      onSessionChange={vi.fn()} onSaved={vi.fn()} onDataChanged={vi.fn()} confirmAction={confirm} />);
+    const group = screen.getByText("聚餐").closest("tr")!;
+    fireEvent.click(within(group).getByRole("button", { name: "删除" }));
+    expect(confirm).toHaveBeenCalledWith("删除整组规则？", "将从草稿中删除「聚餐」的全部 3 条规则。已保存流水不受影响。", "删除规则");
+    expect(screen.getByText("聚餐")).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "删除" }));
+    await waitFor(() => expect(screen.queryByText("聚餐")).toBeNull());
+    expect(screen.getByRole("cell", { name: "单条规则" })).toBeTruthy();
+    expect(saveRules).not.toHaveBeenCalled();
   });
 
   it("blocks every configuration save entry after a revision conflict", async () => {
@@ -664,7 +701,10 @@ describe("editor draft restoration", () => {
       .toContainEqual([7, expect.any(Array), { source_page: "配置/匹配规则" }]);
   });
 
-  it("keeps transaction validation messages off other month subpages", async () => {
+  it.each([
+    ["assets", "资产账户", "资金账户请在设置中管理。"],
+    ["fixed_assets", "固定资产（0 项）", "固定资产不计入总资产、对账和消费计算。"]
+  ] as const)("keeps transaction validation messages off the %s subpage", (section, title, hint) => {
     const snapshot: MonthEditorDraftSnapshot = {
       kind: "transactions",
       month: "2026-08",
@@ -678,7 +718,7 @@ describe("editor draft restoration", () => {
         severity: "警告",
         blocking: false
       }],
-      active_section: "assets",
+      active_section: section,
       dirty_sections: ["transactions"]
     };
 
@@ -690,7 +730,7 @@ describe("editor draft restoration", () => {
         months={["2026-08"]}
         dataVersion={0}
         reconciliationTolerance={100}
-        activeSection="assets"
+        activeSection={section}
         onDeleted={vi.fn()}
         onSaved={vi.fn()}
         initialDraft={snapshot}
@@ -700,12 +740,16 @@ describe("editor draft restoration", () => {
       />
     );
 
-    expect(screen.getByRole("heading", { name: "资产账户" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    expect(screen.getByText(hint)).toBeTruthy();
+    expect(screen.queryByText("草稿有提醒")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("recalculates draft reconciliation immediately after marking inherited debt paid", async () => {
+  it("recalculates reconciliation for repayments in the loaded month", async () => {
     const workspace = debtReconciliationWorkspace();
+    workspace.debts[0] = { ...workspace.debts[0], remaining_amount: 0,
+      repayments: [{ date: "2026-02-15", amount: 200 }], is_paid: true, paid_date: "2026-02-15" };
     const snapshot: MonthEditorDraftSnapshot = {
       kind: "transactions",
       month: "2026-02",
@@ -745,10 +789,6 @@ describe("editor draft restoration", () => {
     );
 
     const metrics = screen.getByLabelText("本月摘要");
-    expect(within(metrics).getByText("-¥200.0")).toBeTruthy();
-
-    fireEvent.click(screen.getByLabelText("借款第 1 行本月还清"));
-
     expect(within(metrics).queryByText("-¥200.0")).toBeNull();
     expect(within(metrics).getAllByText("¥0.0").length).toBeGreaterThan(0);
   });

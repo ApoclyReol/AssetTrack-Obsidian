@@ -389,7 +389,7 @@ it("rejects malformed date or amount before writing any month rows", async () =>
     expect(month.transactions).toHaveLength(0);
   });
 
-it("requires an explicit investment account when multiple accounts exist", async () => {
+it("saves portfolio flows without choosing an investment account", async () => {
     const { manager, repository } = fixture();
     manager.connection().prepare(`
       INSERT INTO account_definitions
@@ -397,7 +397,7 @@ it("requires an explicit investment account when multiple accounts exist", async
       VALUES ('investment-b','第二理财账户','investment',1,1)
     `).run();
 
-    await expect(repository.saveMonth(
+    const saved = await repository.saveMonth(
       "2026-01",
       0,
       [{ account_key: "cash-default", balance: 100 }],
@@ -413,8 +413,8 @@ it("requires an explicit investment account when multiple accounts exist", async
         amount: 10
       }],
       []
-    )).rejects.toMatchObject({ code: "transaction.validation_failed" });
-    expect((await repository.getMonth("2026-01")).transactions).toHaveLength(0);
+    );
+    expect(saved.transactions[0]).toMatchObject({ type: "加仓", account_key: null, amount: 10 });
   });
 
 it("serializes concurrent saves and accepts only one stale revision", async () => {

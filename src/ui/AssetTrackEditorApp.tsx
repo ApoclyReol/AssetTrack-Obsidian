@@ -43,7 +43,7 @@ import {
   MonthEditor,
   type MonthEditorHandle
 } from "./MonthEditor";
-import type { MonthMetrics } from "./monthEditorModel";
+import { readImportFile, type MonthMetrics } from "./monthEditorModel";
 import {
   AssetTrackEditorToolbar
 } from "./AssetTrackEditorToolbar";
@@ -130,11 +130,11 @@ export function AssetTrackEditorApp({
       : "transactions"
   );
   const [rulesMode, setRulesMode] = useState<RulesMode>(() => {
-    if (recoveryDraft.current?.kind !== "rules") return "health";
+    if (recoveryDraft.current?.kind !== "rules") return "categories";
     const recovered = recoveryDraft.current.active_section;
     // Older in-memory drafts used separate taxonomy pages. Keep those drafts
     // recoverable, but present the unified taxonomy workspace now.
-    return recovered === "attributes" || recovered === "tags" ? "taxonomy" : recovered ?? "health";
+    return recovered === "attributes" || recovered === "tags" ? "taxonomy" : recovered ?? "categories";
   });
   const [months, setMonths] = useState<string[]>([]);
   const [savedMonths, setSavedMonths] = useState<string[]>([]);
@@ -365,6 +365,7 @@ export function AssetTrackEditorApp({
     if (!pageSettled) return;
     if (sequence !== navigationSequence.current) return;
     if (next !== "transactions") setTransactionDrilldown(null);
+    if (next === "rules") setRulesMode("categories");
     if (next === "analysis") {
       const targetAnalysisMode = requestedAnalysisMode ?? analysisMode;
       if (targetAnalysisMode === "annual") {
@@ -472,8 +473,10 @@ export function AssetTrackEditorApp({
     );
   }
 
+  const fitWorkspace = mode === "transactions" && month && (monthSection === "transactions" || monthSection === "fixed_assets")
+    || mode === "rules" && rulesMode !== "health";
   return (
-    <div className="asset-track-app">
+    <div className={fitWorkspace ? "asset-track-app asset-track-fit-workspace" : "asset-track-app"}>
       {monthLoadError && <div className="asset-track-status is-error" role="alert">{monthLoadError}
         <button type="button" onClick={() => { void refreshMonths().catch(() => undefined); }}>{t("重试", "Retry")}</button></div>}
       <AssetTrackEditorToolbar
@@ -543,7 +546,8 @@ export function AssetTrackEditorApp({
             setMonth(next);
             notifyDataChanged();
           }}
-          onSaved={async () => {
+          onSaved={async (importedMonth) => {
+            if (importedMonth) setMonth(importedMonth);
             try {
               await refreshMonths();
             } catch (error) {
@@ -569,6 +573,19 @@ export function AssetTrackEditorApp({
       )}
       {mode === "transactions" && !month && (
         <EmptyMonthGuide
+          app={app}
+          onImport={api.importStatement ? async (file) => {
+            try {
+              const receipt = await api.importStatement!("", file.name, await readImportFile(file));
+              setMonth(receipt.month);
+              setMonthSection("transactions");
+              await refreshMonths();
+              notifyDataChanged();
+              new Notice(t(`已导入 ${receipt.rows} 笔`, `Imported ${receipt.rows} entries`));
+            } catch (error) {
+              new Notice(error instanceof AssetTrackError && error.code.startsWith("statement.") ? error.message : messageFor(error));
+            }
+          } : undefined}
           canCreate={Boolean(monthPolicy?.can_create)}
           onCreate={() => void createNext().catch((error) => new Notice(messageFor(error)))}
         />
@@ -581,6 +598,7 @@ export function AssetTrackEditorApp({
           hostWindow={hostWindow}
           dataVersion={dataVersion}
           onSectionChange={setRulesMode}
+          sampleMonth={month || savedMonths.at(-1)}
           initialDraft={recoveryDraft.current?.kind === "rules"
             ? recoveryDraft.current
             : undefined}

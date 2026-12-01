@@ -1,4 +1,5 @@
-import { readRuleAmountFields } from "../domain/ruleAmounts";
+import { readRuleAmountFields, ruleAmountBounds } from "../domain/ruleAmounts";
+import { compileKeyword, composeKeyword } from "../domain/keywords";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   AccountDefinition,
@@ -6,9 +7,6 @@ import type {
 } from "../types/configuration";
 import type { SavedRule } from "../types/rules";
 import {
-  detectRewriteChains,
-  findRuleConflicts,
-  normalizeRuleDefinition,
   ruleCategoryType,
   RULE_TYPES
 } from "../domain/rules";
@@ -187,7 +185,6 @@ export class ConfigurationWriteRepository {
           if (month) renamedMonths.add(month);
         });
         db.prepare("UPDATE transactions SET category=? WHERE category_key=?").run(name, key);
-        db.prepare("UPDATE auto_rules SET category=? WHERE category_key=?").run(name, key);
       }
     });
     for (const key of existing.keys()) {
@@ -216,119 +213,63 @@ export class ConfigurationWriteRepository {
 
   private writeRules(db: DatabaseSync, input: Array<Row | SavedRule>): void {
     const categories = this.context.categoryDefinitions(db);
-    const byKey = new Map(categories.map((row) => [row.category_key, row]));
-    const byName = new Map(categories.map((row) => [row.name, row]));
-    const existingRows = rows(db.prepare("SELECT id FROM auto_rules").all());
-    const existing = new Set(existingRows.map((row) => Number(row.id)));
+    const existing = new Set(db.prepare("SELECT id FROM auto_rules").all().map((row) => Number(row.id)));
     const submitted = new Set<number>();
     const normalized = input.map((source, index) => {
-      const explicitScope = Boolean(source.match_scope);
-      const inferredScope = source.match_scope
-        || (text(source.product) ? "product" : text(source.counterparty) ? "merchant" : undefined);
-      const category = byKey.get(text(source.category_key))
-        ?? byName.get(text(source.category));
+      const category = categories.find((row) => row.category_key === text(source.category_key))
+        ?? categories.find((row) => row.name === text(source.category));
       const type = text(source.transaction_type) || text(category?.transaction_type);
-      if ([source.match_amount_min_exclusive, source.match_amount_max_exclusive]
-        .some((flag) => flag != null && ![false, true, 0, 1].includes(flag as boolean))) {
+      const expression = compileKeyword(text(source.keyword) || composeKeyword(
+        source.match_scope === "merchant" ? "" : text(source.product),
+        source.match_scope === "product" || !source.match_scope && text(source.product) ? "" : text(source.counterparty)
+      ));
+      const bounds = ruleAmountBounds(readRuleAmountFields({ ...source }));
+      if (!category) throw new RepositoryValidationError({ code: "rule.category_missing", params: { row: index + 1 } });
+      if (!category.is_active) throw new RepositoryValidationError({ code: "rule.category_inactive" });
+      if (category.transaction_type !== ruleCategoryType(type)) {
+        throw new RepositoryValidationError({ code: "rule.category_type_mismatch", params: { transaction_type: type, category: category.name } });
+      }
+      if (!RULE_TYPES.has(type as SavedRule["transaction_type"]) || "issue" in expression || !bounds
+        || [source.match_amount_min_exclusive, source.match_amount_max_exclusive]
+          .some(flag => flag != null && ![false, true, 0, 1].includes(flag as boolean))) {
         throw new RepositoryValidationError({ code: "rule.definition_invalid", params: { row: index + 1 } });
       }
-      const result = normalizeRuleDefinition({
-        id: source.id === undefined || source.id === null ? undefined : Number(source.id),
-        transaction_type: type,
-        ...readRuleAmountFields({ ...source }),
-        match_scope: inferredScope as "product" | "merchant" | "merchant_product" | undefined,
-        // Legacy callers used counterparty as transaction context for
-        // product-only rules. New UI callers provide the inferred scope.
-        counterparty: explicitScope ? text(source.counterparty) : "",
-        product: text(source.product),
-        category_key: category?.category_key ?? text(source.category_key),
-        category: category?.name ?? text(source.category),
-        rewrite_merchant: text(source.rewrite_merchant),
-        rewrite_product: text(source.rewrite_product),
-        rewrite_empty_mode: source.rewrite_empty_mode as SavedRule["rewrite_empty_mode"]
-      });
-      if (!result.value) {
-        throw new RepositoryValidationError({
-          code: "rule.definition_invalid",
-          params: { row: index + 1, issues: result.issues }
-        });
+      const id = source.id == null ? null : Number(source.id);
+      if (id !== null && (!existing.has(id) || submitted.has(id))) {
+        throw new RepositoryValidationError({ code: "rule.id_invalid" });
       }
-      const rule = result.value;
-      const definition = byKey.get(rule.category_key);
-      if (!definition) {
-        throw new RepositoryValidationError({ code: "rule.category_missing", params: { row: index + 1 } });
-      }
-      if (!definition.is_active) {
-        throw new RepositoryValidationError({ code: "rule.category_inactive" });
-      }
-      if (!RULE_TYPES.has(rule.transaction_type)) {
-        throw new RepositoryValidationError({ code: "rule.type_invalid" });
-      }
-      const categoryType = ruleCategoryType(rule.transaction_type);
-      if (!categoryType || definition.transaction_type !== categoryType) {
-        throw new RepositoryValidationError({
-          code: "rule.category_type_mismatch",
-          params: { transaction_type: rule.transaction_type, category: definition.name }
-        });
-      }
-      return rule;
+      if (id !== null) submitted.add(id);
+      return { id, type, keyword: expression.text, condition: expression.key,
+        category: category.category_key, product: text(source.rewrite_product),
+        min: bounds.min, max: bounds.max ?? Number.MAX_SAFE_INTEGER };
     });
-    const conflicts = findRuleConflicts(normalized);
-    if (conflicts.length) {
-      const conflict = conflicts[0];
-      throw new RepositoryValidationError({
-        code: "rule.conflict",
-        params: { description: conflict.description, rule_ids: conflict.rule_ids, conflict_kind: conflict.kind,
-          overlap_min_minor: conflict.overlap_min_minor, overlap_max_minor: conflict.overlap_max_minor, rule_rows: conflict.rule_rows }
-      });
-    }
-    const chains = detectRewriteChains(normalized).filter((chain) => chain.category_conflict);
-    if (chains.length) {
-      const chain = chains[0];
-      throw new RepositoryValidationError({
-        code: "rule.rewrite_chain",
-        params: { reason: chain.reason, rule_id: chain.rule_id ?? null,
-          rule_ids: [chain.rule_id, ...chain.target_rule_ids].filter((id) => id != null),
-          rule_rows: [chain.rule_row, ...(chain.target_rule_rows ?? [])] }
-      });
-    }
-    const insert = db.prepare(`
-      INSERT INTO auto_rules
-        (transaction_type,match_scope,counterparty,product,
-         category_key,category,match_amount_minor,match_amount_min_minor,match_amount_max_minor,match_amount_min_exclusive,match_amount_max_exclusive,
-         rewrite_merchant,rewrite_product,rewrite_empty_mode)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-    `);
-    const update = db.prepare(`
-      UPDATE auto_rules SET
-        transaction_type=?,match_scope=?,counterparty=?,product=?,
-        category_key=?,category=?,match_amount_minor=?,match_amount_min_minor=?,match_amount_max_minor=?,match_amount_min_exclusive=?,match_amount_max_exclusive=?,rewrite_merchant=?,rewrite_product=?,rewrite_empty_mode=?
-      WHERE id=?
-    `);
+    const byKeyword = new Map<string, typeof normalized>();
     for (const rule of normalized) {
-      if (rule.id === undefined || rule.id === null) {
-        insert.run(
-          rule.transaction_type, rule.match_scope, rule.counterparty, rule.product,
-          rule.category_key, rule.category, rule.match_amount_minor ?? null,
-          rule.match_amount_min_minor ?? null, rule.match_amount_max_minor ?? null, Number(rule.match_amount_min_exclusive), Number(rule.match_amount_max_exclusive),
-          rule.rewrite_merchant, rule.rewrite_product, rule.rewrite_empty_mode ?? "preserve"
-        );
-      } else {
-        const id = Number(rule.id);
-        if (!existing.has(id) || submitted.has(id)) {
-          throw new RepositoryValidationError({ code: "rule.id_invalid" });
-        }
-        submitted.add(id);
-        update.run(
-          rule.transaction_type, rule.match_scope, rule.counterparty, rule.product,
-          rule.category_key, rule.category, rule.match_amount_minor ?? null,
-          rule.match_amount_min_minor ?? null, rule.match_amount_max_minor ?? null, Number(rule.match_amount_min_exclusive), Number(rule.match_amount_max_exclusive), rule.rewrite_merchant, rule.rewrite_product,
-          rule.rewrite_empty_mode ?? "preserve", id
-        );
+      const key = JSON.stringify([rule.type, rule.condition]);
+      const group = byKeyword.get(key) ?? [];
+      const conflicting = group.find((other) =>
+        (rule.min === other.min && rule.max === other.max)
+        || (rule.min !== rule.max && other.min !== other.max
+          && (rule.min !== 0 || rule.max !== Number.MAX_SAFE_INTEGER)
+          && (other.min !== 0 || other.max !== Number.MAX_SAFE_INTEGER)
+          && rule.min <= other.max && other.min <= rule.max));
+      if (conflicting) {
+        throw new RepositoryValidationError({ code: "rule.conflict", params: { description: rule.keyword,
+          conflict_kind: rule.min === conflicting.min && rule.max === conflicting.max ? "same-condition" : "amount-overlap",
+          overlap_min_minor: Math.max(rule.min, conflicting.min), overlap_max_minor: Math.min(rule.max, conflicting.max), rule_rows: [normalized.indexOf(conflicting) + 1, normalized.indexOf(rule) + 1] } });
       }
+      group.push(rule);
+      byKeyword.set(key, group);
     }
-    for (const id of existing) if (!submitted.has(id)) {
-      db.prepare("DELETE FROM auto_rules WHERE id=?").run(id);
+    // Reinsert the proposed rule set in the surrounding transaction so exchanges
+    // of two keywords cannot fail on a temporary unique-index collision.
+    db.exec("DELETE FROM auto_rules");
+    const insert = db.prepare(`INSERT INTO auto_rules
+      (id,transaction_type,keyword,category_key,unified_product_name,min_minor,max_minor)
+      VALUES (?,?,?,?,?,?,?)`);
+    let nextId = Math.max(0, ...existing);
+    for (const rule of normalized) {
+      insert.run(rule.id ?? ++nextId, rule.type, rule.keyword, rule.category, rule.product, rule.min, rule.max);
     }
   }
 }

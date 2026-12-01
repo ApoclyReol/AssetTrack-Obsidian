@@ -86,7 +86,7 @@ export class ProductHistoryReadModel {
     }
     const history = rows(db.prepare(`
       SELECT t.id,t.month,t.transaction_date,t.type,t.category_key,t.category,
-             t.counterparty,t.product,t.amount,d.is_active AS category_active
+             t.counterparty,t.product,t.amount,t.unified_product_name,d.is_active AS category_active
       FROM transactions t
       JOIN month_status m ON m.month=t.month AND m.status IN ('saved','locked')
       LEFT JOIN category_definitions d ON d.category_key=t.category_key
@@ -184,6 +184,7 @@ export class ProductHistoryReadModel {
       category: text(row.category),
       counterparty: text(row.counterparty),
       product: text(row.product),
+      unified_product_name: text(row.unified_product_name) || null,
       amount: Number(row.amount ?? 0)
     } satisfies Transaction));
     const matchingRuleIds = new Set<number>();
@@ -451,6 +452,7 @@ export class ProductHistoryReadModel {
         category: text(row.category),
         counterparty: text(row.counterparty),
         product: text(row.product),
+        unified_product_name: text(row.unified_product_name) || null,
         amount: Number(row.amount ?? 0)
       };
       const ruleMatch = ruleData.matcher.resolve(transaction);

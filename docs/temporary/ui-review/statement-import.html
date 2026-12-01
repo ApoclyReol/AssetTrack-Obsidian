@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AssetTrack · 导入账单样稿</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #f6f6fa; --surface: #fff; --subtle: #f7f6fa; --header: #efedf5;
+      --text: #272937; --muted: #5f6373; --line: #dedce8; --control: #efedf4;
+      --hover: #e6e2ee; --accent: #6232bc; --primary: #7042cc; --primary-hover: #6032bd;
+      --focus: #8156d7; --overlay: #29223964; --shadow: #1d163d30;
+      font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #21242c; --surface: #282c36; --subtle: #252932; --header: #333744;
+        --text: #eef0f7; --muted: #bdc1d0; --line: #424859; --control: #353b49;
+        --hover: #42495a; --accent: #c6aeff; --primary: #7543cc; --primary-hover: #8451dd;
+        --focus: #b393ff; --overlay: #13151caa; --shadow: #10111691;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text); }
+    h1, h2, h3, p, ul { margin: 0; }
+    button, a { font: inherit; }
+    button { cursor: pointer; color: inherit; }
+    button:focus-visible, a:focus-visible, summary:focus-visible, .sample:focus-visible {
+      outline: 2px solid var(--focus); outline-offset: 2px;
+    }
+    .workspace { max-width: 1100px; margin: 0 auto; padding: 34px 24px; }
+    .workspace-header, .dialog-header, .dialog-footer, .section-title, .actions {
+      display: flex; align-items: center; gap: 12px;
+    }
+    .workspace-header, .dialog-header, .dialog-footer, .section-title { justify-content: space-between; }
+    .workspace-header h1 { font-size: 24px; }
+    .workspace-status { margin-top: 18px; color: var(--muted); }
+    .action, .download {
+      display: inline-flex; align-items: center; justify-content: center; min-height: 36px;
+      padding: 6px 13px; border: 1px solid transparent; border-radius: 7px; white-space: nowrap;
+      text-decoration: none; font-weight: 550;
+    }
+    .action { background: var(--control); color: var(--text); }
+    .action:hover { background: var(--hover); }
+    .primary { background: var(--primary); color: #fff; }
+    .primary:hover { background: var(--primary-hover); }
+    .download { padding-inline: 0; color: var(--accent); }
+    .download:hover { text-decoration: underline; }
+    dialog {
+      width: min(760px, calc(100% - 32px)); max-height: calc(100dvh - 40px);
+      padding: 0; overflow: hidden; background: var(--surface); color: var(--text);
+      border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 64px var(--shadow);
+    }
+    dialog[open] { display: flex; flex-direction: column; }
+    dialog::backdrop { background: var(--overlay); }
+    .dialog-header, .dialog-footer { padding: 14px 22px; }
+    .dialog-header { border-bottom: 1px solid var(--line); }
+    .dialog-header h2 { font-size: 19px; font-weight: 660; }
+    .close {
+      display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+      border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 23px; line-height: 1;
+    }
+    .close:hover { background: var(--control); color: var(--text); }
+    .dialog-content { display: grid; gap: 17px; padding: 18px 22px 16px; overflow: auto; }
+    .prep p { color: var(--muted); }
+    .prep strong { color: var(--text); font-weight: 650; }
+    .section-title { margin-bottom: 7px; }
+    .section-title h3 { font-size: 14px; font-weight: 660; }
+    .optional { font-size: 12px; font-weight: 450; color: var(--muted); }
+    .sample { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+    .sample table { width: 100%; min-width: 580px; border-collapse: collapse; text-align: left; font-size: 13px; }
+    th, td { padding: 8px 10px; white-space: nowrap; }
+    th { background: var(--header); font-weight: 650; }
+    td { border-top: 1px solid var(--line); }
+    .date, .amount { font-variant-numeric: tabular-nums; }
+    .amount { text-align: right; }
+    .field-notes { display: grid; gap: 5px; padding: 10px 12px; background: var(--subtle); border-radius: 8px; color: var(--muted); font-size: 13px; }
+    .field-notes strong { color: var(--text); font-weight: 650; }
+    .dialog-footer { border-top: 1px solid var(--line); }
+    .actions { gap: 8px; margin-left: auto; }
+    @media (max-width: 520px) {
+      dialog { width: calc(100% - 20px); max-height: calc(100dvh - 24px); }
+      .dialog-header, .dialog-footer, .dialog-content { padding-inline: 14px; }
+      .dialog-footer { flex-wrap: wrap; gap: 6px; }
+      .section-title { align-items: baseline; }
+    }
+  </style>
+</head>
+<body>
+  <main class="workspace">
+    <div class="workspace-header">
+      <h1>流水</h1>
+      <button class="action primary" id="open-import" type="button">导入账单</button>
+    </div>
+    <p class="workspace-status" id="preview-status" role="status"></p>
+  </main>
+
+  <dialog id="import-guide" aria-labelledby="import-title" aria-describedby="import-intro">
+    <header class="dialog-header">
+      <h2 id="import-title">导入账单</h2>
+      <button class="close" type="button" aria-label="关闭" data-close>×</button>
+    </header>
+    <div class="dialog-content">
+      <div class="prep" id="import-intro">
+        <p>支持 <strong>CSV、XLSX、XLS</strong>。每份账单一个月、一个工作表，首行为列名，每行一笔。</p>
+      </div>
+
+      <section aria-labelledby="sample-title">
+        <div class="section-title">
+          <h3 id="sample-title">标准账单示例</h3>
+          <span class="optional">分类、标签、项目可省略</span>
+        </div>
+        <div class="sample" tabindex="0" role="region" aria-labelledby="sample-title">
+          <table id="sample-table" aria-labelledby="sample-title">
+            <thead>
+              <tr><th scope="col">日期</th><th scope="col">收支</th><th class="amount" scope="col">金额</th><th scope="col">商品</th><th scope="col">交易对方</th><th scope="col">分类</th><th scope="col">标签</th><th scope="col">项目</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="date">2026-11-03</td><td>支出</td><td class="amount">18.00</td><td>和朋友吃午餐</td><td>街角食堂</td><td></td><td>午餐 工作日</td><td>聚餐</td></tr>
+              <tr><td class="date">2026-11-07</td><td>加仓</td><td class="amount">1000.00</td><td></td><td></td><td></td><td></td><td></td></tr>
+              <tr><td class="date">2026-11-18</td><td>借出</td><td class="amount">500.00</td><td>临时周转</td><td>小林</td><td></td><td></td><td></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="field-notes">
+        <p><strong>收支</strong>　支出、收入、代付、加仓、提现、借入、借出、偿还、收回。</p>
+        <p><strong>日期</strong>　支持常见日期、带时间的日期及 Excel 日期，如 2026-11-03、2026/11/3、2026年11月3日。</p>
+        <p><strong>金额</strong>　正数，最多两位小数。</p>
+        <p><strong>可选列</strong>　分类（配置中已定义）、标签（多个用空格分隔）、项目（同类商品的名称，如聚餐）。</p>
+        <p><strong>兼容列名</strong>　日期／交易日期／交易时间，收支／交易类型，金额／交易金额，商品／商品名称，交易对方／交易对手，项目／项目名。</p>
+      </div>
+
+    </div>
+    <footer class="dialog-footer">
+      <a class="download" id="download-sample" download="AssetTrack-标准账单示例.csv">下载示例账单</a>
+      <div class="actions">
+        <button class="action" type="button" data-close>取消</button>
+        <button class="action primary" id="choose-file" type="button" autofocus>选择文件</button>
+      </div>
+    </footer>
+    <input type="file" id="statement-file" accept=".csv,.xlsx,.xls" hidden>
+  </dialog>
+
+  <script>
+    const guide = document.getElementById('import-guide');
+    const fileInput = document.getElementById('statement-file');
+    const status = document.getElementById('preview-status');
+    const table = document.getElementById('sample-table');
+    const csv = Array.from(table.rows, row => Array.from(row.cells, cell => {
+      const value = cell.textContent.trim();
+      return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+    }).join(',')).join('\r\n');
+    const sample = new Blob(['\uFEFF', csv, '\r\n'], { type: 'text/csv;charset=utf-8' });
+    document.getElementById('download-sample').href = URL.createObjectURL(sample);
+
+    document.getElementById('open-import').addEventListener('click', () => guide.showModal());
+    guide.querySelectorAll('[data-close]').forEach(button => {
+      button.addEventListener('click', () => guide.close());
+    });
+    document.getElementById('choose-file').addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const [file] = fileInput.files;
+      if (!file) return;
+      status.textContent = `已选择「${file.name}」。样稿只演示选择文件。`;
+      fileInput.value = '';
+      guide.close();
+    });
+    guide.showModal();
+  </script>
+</body>
+</html>

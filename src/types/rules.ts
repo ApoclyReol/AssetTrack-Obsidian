@@ -36,6 +36,8 @@ export interface RuleMatchExplanation {
   selected_rule_id?: number | null;
   category_key?: string | null;
   category?: string;
+  unified_product_name?: string | null;
+  project_alias?: string;
   rewrite_merchant?: string | null;
   rewrite_product?: string | null;
   rewrite_empty_mode?: "preserve" | "clear";
@@ -146,6 +148,7 @@ export interface RuleHealthSummary {
 }
 
 export interface SavedRule extends RuleAmountFields, RuleRewriteFields {
+  keyword?: string;
   id?: number;
   transaction_type: RuleTransactionType;
   match_scope?: RuleMatchScope;

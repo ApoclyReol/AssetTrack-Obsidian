@@ -1,3 +1,6 @@
+import { writeStatement, type StatementImportInput } from "./statementImport";
+import { writeDebtEdit } from "./debtLedger";
+import type { StatementResult } from "../types/statement";
 import { randomUUID } from "node:crypto";
 import type { CategoryRemovalPreview } from "../types/categoryRemoval";
 import type { DatabaseSync } from "node:sqlite";
@@ -32,6 +35,7 @@ import type {
 } from "../types/history";
 import type {
   CurrentAsset,
+  DebtEdit,
   DebtRecord,
   FixedAsset,
   MonthSectionSaveRequest,
@@ -46,7 +50,7 @@ import type {
   RuleImpactPreview
 } from "../types/rules";
 import type {
-  Transaction
+  Transaction, TransactionEdit
 } from "../types/transactions";
 import type { AnalysisRuntimeSettings } from "../types/settings";
 import type {
@@ -632,7 +636,7 @@ export class AssetTrackRepository {
         const target = this.categories(db).rows.find(row => row.category_key === preview.target_key);
         if (!target) throw new RepositoryValidationError({ code: "category.definition_invalid" });
         db.prepare("UPDATE transactions SET category_key=?,category=? WHERE category_key=?").run(target.category_key, target.name, preview.source_key);
-        db.prepare("UPDATE auto_rules SET category_key=?,category=? WHERE category_key=?").run(target.category_key, target.name, preview.source_key);
+        db.prepare("UPDATE auto_rules SET category_key=? WHERE category_key=?").run(target.category_key, preview.source_key);
       }
       db.prepare("DELETE FROM category_definitions WHERE category_key=?").run(preview.source_key);
       Object.keys(current.month_revisions).forEach(month => this.bumpMonthRevision(db, month));
@@ -1168,6 +1172,25 @@ export class AssetTrackRepository {
     return this.monthWrites.validateTransactionRows(this.db(), month, input);
   }
 
+  async importStatement(month: string, input: StatementImportInput): Promise<StatementResult> {
+    const result = await this.manager.write((db) => {
+      const status = this.monthStatus(db, month);
+      if (status?.status === "locked") {
+        throw new RepositoryValidationError({ code: "month.locked", params: { month } });
+      }
+      const receipt = writeStatement(db, month, input);
+      if (!receipt.duplicate) this.touchMonth(db, month, Number(status?.revision ?? 0));
+      this.monthsCache = null;
+      return { ...receipt, workspace: this.getMonthFromDb(month, db) };
+    });
+    return result;
+  }
+
+  statementFile(id: number): { filename: string; content: string } | null {
+    const row = this.db().prepare("SELECT filename,content FROM statement_imports WHERE id=?").get(id);
+    return row ? { filename: text(row.filename), content: text(row.content) } : null;
+  }
+
   async saveMonth(
     month: string,
     expectedRevision: number,
@@ -1241,6 +1264,32 @@ export class AssetTrackRepository {
     return result;
   }
 
+  editTransaction(month: string, revision: number, edit: TransactionEdit): Promise<MonthWorkspace> {
+    return this.editMonthRecord(month, revision, (db) => this.monthWrites.editTransaction(db, month, edit));
+  }
+
+  editDebt(month: string, revision: number, debtRevision: number, edit: DebtEdit): Promise<MonthWorkspace> {
+    return this.editMonthRecord(month, revision, (db) => {
+      const current = this.monthDebts(db, month).revision;
+      if (current !== debtRevision) throw new RevisionConflictError(debtRevision, current);
+      writeDebtEdit(db, month, edit);
+    });
+  }
+
+  private async editMonthRecord(month: string, revision: number, edit: (db: DatabaseSync) => void): Promise<MonthWorkspace> {
+    const workspace = await this.manager.write((db) => {
+      const current = this.checkMonthRevision(db, month, revision);
+      if (this.monthStatus(db, month)?.status === "locked") {
+        throw new RepositoryValidationError({ code: "month.locked", params: { month } });
+      }
+      edit(db);
+      this.touchMonth(db, month, current);
+      return this.getMonthFromDb(month, db);
+    });
+    this.monthsCache = null;
+    return workspace;
+  }
+
   private debtRecordFromRow(row: Row): DebtRecord {
     return debtFromRow(row);
   }
@@ -1259,36 +1308,20 @@ export class AssetTrackRepository {
     if (!isMonth(month)) throw new RepositoryValidationError({ code: "month.invalid", params: { month } });
     const start = `${month}-01`;
     const end = monthEnd(month);
-    return rows(db.prepare(`
-      SELECT * FROM debt_manager
-      WHERE start_date<=?
-        AND (
-          is_paid=0
-          OR paid_date>?
-          OR (
-            paid_date>=?
-            AND paid_date<=?
-          )
-          OR (
-            start_date>=?
-            AND start_date<=?
-          )
-        )
-      ORDER BY
-        CASE
-          WHEN is_paid=0 OR paid_date>? THEN 0
-          ELSE 1
-        END,
-        start_date DESC,
-        id
-    `).all(end, end, start, end, start, end, end)).map((row) => {
+    const repayments = db.prepare("SELECT date,amount FROM debt_repayments WHERE debt_id=? AND date<=? ORDER BY date,id");
+    return rows(db.prepare(`SELECT d.*, EXISTS(SELECT 1 FROM debt_repayments p WHERE p.debt_id=d.id) AS has_repayments
+      FROM debt_manager d WHERE start_date<=? ORDER BY start_date DESC,id`).all(end)).flatMap((row) => {
       const debt = this.debtRecordFromRow(row);
-      return viewState
-        ? {
-            ...debt,
-            is_paid: Boolean(debt.is_paid && debt.paid_date && debt.paid_date <= end)
-          }
-        : debt;
+      const movements = repayments.all(debt.id ?? 0, end).map((entry) => ({ date: text(entry.date), amount: Number(entry.amount) }));
+      const legacyPaid = Boolean(debt.is_paid && debt.paid_date && debt.paid_date <= end);
+      const remaining = legacyPaid ? 0 : Math.max(0, Math.round(Math.abs(debt.amount) * 100)
+        - movements.reduce((total, entry) => total + Math.round(entry.amount * 100), 0)) / 100;
+      const paidDate = legacyPaid ? debt.paid_date : remaining === 0
+        ? movements.at(-1)?.date ?? debt.paid_date : debt.paid_date;
+      if (!remaining && debt.start_date < start && (!paidDate || paidDate < start)) return [];
+      return [{ ...debt, remaining_amount: remaining, repayments: movements, paid_date: paidDate,
+        has_repayments: boolean(row.has_repayments) || debt.is_paid,
+        is_paid: viewState ? remaining === 0 : debt.is_paid }];
     });
   }
 
@@ -1315,12 +1348,21 @@ export class AssetTrackRepository {
     return this.getMonthFromDb(month, this.db());
   }
 
-  private getMonthFromDb(month: string, db: DatabaseSync): MonthWorkspace {
-    const transactions = rows(db.prepare(`
-      SELECT id,transaction_date,type,category_key,category,counterparty,product,source,account_key,amount,
+  private monthTransactions(db: DatabaseSync, month: string): Transaction[] {
+    return rows(db.prepare(`
+      SELECT id,transaction_date,type,category_key,category,counterparty,product,source,account_key,amount,unified_product_name,import_id,source_row,
              COALESCE((SELECT json_group_array(tag_key) FROM transaction_tags tt WHERE tt.transaction_id=transactions.id),'[]') AS tag_keys
       FROM transactions WHERE month=? ORDER BY id
     `).all(month)).map(transactionFromRow);
+  }
+
+  ruleSampleRows(month: string): Transaction[] {
+    if (!isMonth(month)) throw new RepositoryValidationError({ code: "month.invalid", params: { month } });
+    return this.monthTransactions(this.db(), month);
+  }
+
+  private getMonthFromDb(month: string, db: DatabaseSync): MonthWorkspace {
+    const transactions = this.monthTransactions(db, month);
     const categories = this.categoryDefinitions(db);
     const debts = this.monthDebts(db, month);
     return {
@@ -1331,6 +1373,8 @@ export class AssetTrackRepository {
       cash_accounts: this.cashAccounts(db, month),
       investment_accounts: this.investmentAccounts(db, month),
       transactions,
+      statement_files: db.prepare("SELECT id,filename FROM statement_imports WHERE month=? ORDER BY id DESC")
+        .all(month).map(row => ({ id: Number(row.id), filename: text(row.filename) })),
       attribute_groups: this.attributeGroups(db),
       attribute_options: this.attributeOptions(db),
       tags: this.tagDefinitions(db),

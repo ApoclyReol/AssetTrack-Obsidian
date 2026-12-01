@@ -4,14 +4,14 @@ import { createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RuleAmountFields } from "../types/rules";
 import { readRuleAmountFields, ruleAmountBounds } from "../domain/ruleAmounts";
-import { RuleAmountConditionInput } from "./RuleAmountConditionInput";
+import { includedAmountBounds, RuleAmountConditionInput } from "./RuleAmountConditionInput";
 import { formatRuleAmount } from "./ruleAmountFormat";
 import { t } from "../i18n";
 
 function AmountEditorContent({ value, onConfirm, onClose }: {
   value: RuleAmountFields; onConfirm: (value: RuleAmountFields) => void; onClose: () => void;
 }) {
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useState(() => includedAmountBounds(value));
   return <div className="asset-track-rule-create-content">
     <RuleAmountConditionInput value={draft} onChange={setDraft} label={t("金额条件", "Amount condition")} />
     <div className="asset-track-section-actions">

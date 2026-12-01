@@ -33,7 +33,15 @@ export interface DebtRecord {
   start_date: string;
   is_paid: boolean;
   paid_date?: string | null;
+  remaining_amount?: number;
+  repayments?: Array<{ date: string; amount: number }>;
+  has_repayments?: boolean;
 }
+
+export type DebtEdit =
+  | { action: "save"; id?: number; type: "借入" | "借出"; date: string; amount: number; counterparty: string; description: string }
+  | { action: "settle"; id: number; date: string; amount: number }
+  | { action: "delete"; id: number };
 
 export interface MonthWorkspace {
   month: string;
@@ -43,6 +51,7 @@ export interface MonthWorkspace {
   cash_accounts: CashAccountBalance[];
   investment_accounts: InvestmentAccountBalance[];
   transactions: Transaction[];
+  statement_files?: Array<{ id: number; filename: string }>;
   attribute_groups?: AttributeGroup[];
   attribute_options?: AttributeOption[];
   tags?: TagDefinition[];

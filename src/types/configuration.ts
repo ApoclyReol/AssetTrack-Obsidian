@@ -36,21 +36,9 @@ export interface InvestmentAccountAnalysis {
   account_key: string;
   name: string;
   principal: number;
-  deposit: number;
-  withdraw: number;
   market_value: number;
   cash_balance: number;
   position: number;
-  profit: number;
-  roi_percent: number;
-  comparison: {
-    available: boolean;
-    previous_position: number | null;
-    amount_delta: number | null;
-    percent_delta: number | null;
-    previous_roi_percent: number | null;
-    roi_delta_percent: number | null;
-  };
 }
 
 export interface CategoryDefinition {

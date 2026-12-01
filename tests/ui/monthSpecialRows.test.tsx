@@ -22,7 +22,7 @@ import { MonthEditorTransactionsSection } from "../../src/ui/month/MonthEditorTr
 afterEach(cleanup);
 
 describe("month debt and special transaction rows", () => {
-  it("blocks editing a debt that is already paid in a future month", () => {
+  it("shows a loan as outstanding in the month before it was settled", () => {
     const row: DebtRecord = {
       id: 1,
       description: "信用借款",
@@ -32,23 +32,20 @@ describe("month debt and special transaction rows", () => {
       is_paid: false,
       paid_date: "2026-02-28"
     };
-    const onChange = vi.fn();
-    const onBlocked = vi.fn();
+    const onEdit = vi.fn();
 
     render(
       <MonthDebtSection
         month="2026-01"
         rows={[row]}
-        onChange={onChange}
-        onBlocked={onBlocked}
+        onEdit={onEdit}
+        disabled={false}
       />
     );
 
-    fireEvent.click(screen.getByLabelText("借款第 1 行本月还清"));
-    expect(onBlocked).toHaveBeenCalledWith(
-      "借款未来 2026-02-28 已还清，不可修改此月借款。"
-    );
-    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText("待偿还 ¥200.0")).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(onEdit).not.toHaveBeenCalled();
   });
 
   it("does not render a category column for special transaction tables", () => {
@@ -96,7 +93,7 @@ describe("month debt and special transaction rows", () => {
 
     expect(screen.queryByText("分类")).toBeNull();
     expect(screen.queryByText("无需分类")).toBeNull();
-    expect(screen.getByLabelText("加仓第 1 行账户")).toBeDefined();
+    expect(screen.queryByLabelText("加仓第 1 行账户")).toBeNull();
     expect(screen.queryByLabelText("加仓第 1 行分类")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
   });

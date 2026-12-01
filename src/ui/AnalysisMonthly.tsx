@@ -69,19 +69,11 @@ export function MonthlyAnalysis({
       account_key: "aggregate",
       name: t("全部理财账户", "All investment accounts"),
       principal: overview.investment.principal,
-      deposit: 0,
-      withdraw: 0,
       market_value: overview.investment.market_value,
       cash_balance: overview.investment.cash_balance,
-      position: overview.investment.position,
-      profit: overview.investment.profit,
-      roi_percent: overview.investment.roi_percent,
-      comparison: {
-        ...overview.investment.comparison,
-        previous_roi_percent: null,
-        roi_delta_percent: null
-      }
+      position: overview.investment.position
     }] : []);
+  const monthlyInvestmentGain = overview.investment?.comparison.amount_delta ?? null;
   const reconciliationIncomplete = !overview.reconciliation?.available
     || overview.reconciliation.theoretical.previous_cash === null;
   return (
@@ -140,33 +132,23 @@ export function MonthlyAnalysis({
           </div>
         </ChartPanel>
         <ChartPanel title={t("理财状态", "Investment status")}>
-          {investmentAccounts.length ? investmentAccounts.map((account) => {
-            const flow = [
-              account.deposit > 0 ? `${t("加仓", "Added")} ${money(account.deposit)}` : "",
-              account.withdraw > 0 ? `${t("提现", "Withdrawn")} ${money(account.withdraw)}` : ""
-            ].filter(Boolean).join("，");
-            return <section className="asset-track-investment-account" key={account.account_key}>
+          {investmentAccounts.length ? <>
+            <div className="asset-track-analysis-list">
+              <div><span>{t("组合月收益", "Portfolio monthly gain")}</span>
+                <strong>{monthlyInvestmentGain === null
+                  ? t("缺少可比较的月末快照", "Comparable balances are unavailable")
+                  : signed(monthlyInvestmentGain, money)}</strong>
+              </div>
+            </div>
+            {investmentAccounts.map(account => <section className="asset-track-investment-account" key={account.account_key}>
               <h3 className="asset-track-investment-account-heading">{account.name}</h3>
               <div className="asset-track-analysis-list">
-                <div><span>{t("本金", "Principal")}</span><strong>{money(account.principal)}{flow ? <small>（{flow}）</small> : null}</strong></div>
+                <div><span>{t("本金", "Principal")}</span><strong>{money(account.principal)}</strong></div>
                 <div><span>{t("市值", "Market value")}</span><strong>{money(account.market_value)}</strong></div>
-                <div><span>{t("流动资金", "Liquid funds")}</span><strong>{money(account.cash_balance)}</strong></div>
-                <div><span>{t("仓位", "Position")}</span><strong>{money(account.position)}</strong></div>
-                <div><span>{t("收益率", "Return")}</span><strong>{percent(account.roi_percent)}</strong></div>
-                <div>
-                  <span>{t("对比上月", "Compared with previous month")}</span>
-                  <strong className={account.comparison.amount_delta !== null && account.comparison.amount_delta > 0
-                    ? "is-growth"
-                    : account.comparison.amount_delta !== null && account.comparison.amount_delta < 0
-                      ? "is-decline" : ""}>
-                    {account.comparison.available
-                      ? `${signed(account.comparison.amount_delta, money)}（${t("收益率", "Return")} ${signed(account.comparison.roi_delta_percent, percent)}）`
-                      : t("不可比较", "Unavailable")}
-                  </strong>
-                </div>
+                <div><span>{t("账户内现金", "Account cash")}</span><strong>{money(account.cash_balance)}</strong></div>
               </div>
-            </section>;
-          }) : <Empty text={t("暂无理财账户。", "No investment accounts.")} />}
+            </section>)}
+          </> : <Empty text={t("暂无理财账户。", "No investment accounts.")} />}
         </ChartPanel>
       </div>
       <div className="asset-track-analysis-grid is-three asset-track-dimension-grid">

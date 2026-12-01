@@ -140,6 +140,9 @@ export function transactionFromRow(row: Row): Transaction {
     category: text(row.category),
     counterparty: text(row.counterparty),
     product: text(row.product),
+    unified_product_name: text(row.unified_product_name) || null,
+    import_id: row.import_id == null ? null : Number(row.import_id),
+    source_row: row.source_row == null ? null : Number(row.source_row),
     source: text(row.source),
     amount: Number(row.amount ?? 0),
     tag_keys: [...new Set(tagKeys)]

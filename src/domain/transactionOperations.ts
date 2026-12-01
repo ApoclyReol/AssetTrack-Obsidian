@@ -209,6 +209,7 @@ function beforeFields(row: Transaction): Record<string, unknown> {
     account_key: row.account_key ?? null,
     counterparty: row.counterparty ?? "",
     product: row.product,
+    unified_product_name: row.unified_product_name ?? null,
     source: row.source ?? "",
     category_key: row.category_key ?? null,
     category: row.category,
@@ -278,7 +279,8 @@ export function previewTransactionOperation(
       const next = resolution.status === "matched"
         ? {
             ...row,
-            ...rewriteRuleFields(resolution, row),
+            ...(resolution.unified_product_name === undefined ? rewriteRuleFields(resolution, row)
+              : { unified_product_name: resolution.unified_product_name }),
             category_key: resolution.category_key ?? null,
             category: resolution.category ?? ""
           }

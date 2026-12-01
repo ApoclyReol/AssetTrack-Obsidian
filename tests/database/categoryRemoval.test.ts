@@ -51,7 +51,7 @@ describe("category transfer and removal", () => {
     const { repository, source, target } = await ledger();
     const preview = repository.previewCategoryRemoval(source, target);
     const rules = repository.rules();
-    await repository.saveRules(rules.revision, rules.rows.map(row => ({ ...row, product: "晚餐" })));
+    await repository.saveRules(rules.revision, rules.rows.map(row => ({ ...row, keyword: "晚餐" })));
     await expect(repository.applyCategoryRemoval(preview)).rejects.toMatchObject({ status: 409 });
     expect(repository.categories().rows.some(row => row.category_key === source)).toBe(true);
   });

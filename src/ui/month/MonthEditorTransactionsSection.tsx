@@ -106,6 +106,7 @@ export interface MonthEditorTransactionsSectionProps {
   renderTransactionActions?: MonthEditorTransactionActions;
   showBusinessTabs?: boolean;
   sourceRows?: readonly CsvRawRow[];
+  downloadSource?: (row: Transaction) => void;
   onViewSourceRow?: (row: Transaction, sourceRow: CsvRawRow) => void;
 }
 
@@ -141,7 +142,8 @@ export function MonthEditorTransactionsSection({
   renderTransactionActions,
   showBusinessTabs = true,
   sourceRows = [],
-  onViewSourceRow
+  onViewSourceRow,
+  downloadSource
 }: MonthEditorTransactionsSectionProps) {
   const [localBusinessTab, setLocalBusinessTab] = useState<TransactionBusinessTab>(
     businessTab ?? "outgoing"
@@ -193,8 +195,8 @@ export function MonthEditorTransactionsSection({
   const summaryGroups = useMemo(
     () => activeViewMode === "detail"
       ? []
-      : groupTransactions(draft.transactions, groupBy, activeIndexes, rules),
-    [activeIndexes, activeViewMode, draft.transactions, groupBy, rules]
+      : groupTransactions(draft.transactions, groupBy, activeIndexes, rules, !onMergeGroup),
+    [activeIndexes, activeViewMode, draft.transactions, groupBy, onMergeGroup, rules]
   );
   const currentViewTransactionKeys = useMemo(() => {
     if (activeViewMode === "detail") {
@@ -247,12 +249,18 @@ export function MonthEditorTransactionsSection({
       businessTab: activeBusinessTab
     })
     : undefined;
-  const tableTransactionActions = renderTransactionActions
+  const baseTransactionActions = renderTransactionActions
     ? (context: TransactionRuleControlContext) => renderTransactionActions({
       ...context,
       businessTab: activeBusinessTab
     })
     : undefined;
+
+  const tableTransactionActions = (context: TransactionRuleControlContext) => <>
+    {baseTransactionActions?.(context)}
+    {context.row.import_id && downloadSource && <button type="button" title={`#${context.row.source_row ?? ""}`}
+      onClick={() => downloadSource(context.row)}>{t("原账单", "Source statement")}</button>}
+  </>;
 
   return (
     <>
@@ -307,10 +315,6 @@ export function MonthEditorTransactionsSection({
               <button type="button" role="tab" className={activeViewMode === "product" ? "is-active" : ""}
                 aria-selected={activeViewMode === "product"} onClick={() => changeViewMode("product")}>
                 <TransactionToolbarIcon name="panels-top-left" />{t("商品汇总", "Items")}
-              </button>
-              <button type="button" role="tab" className={activeViewMode === "counterparty" ? "is-active" : ""}
-                aria-selected={activeViewMode === "counterparty"} onClick={() => changeViewMode("counterparty")}>
-                <TransactionToolbarIcon name="users" />{t("交易对手汇总", "Counterparties")}
               </button>
             </div>
           </div>

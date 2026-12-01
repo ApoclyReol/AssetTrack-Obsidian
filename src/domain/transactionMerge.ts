@@ -54,8 +54,10 @@ export function previewTransactionMerge(request: MergeTransactionsRequest): Merg
     const sourceRows = keys.map((key) => byKey.get(key)!);
     const eligibility = mergeEligibility(sourceRows, request.month);
     if (eligibility.reason) mergeFailure(eligibility.reason);
-    const label = normalizeTransactionLabel(sourceRows[0][request.group_by] ?? "");
-    if (sourceRows.some((row) => normalizeTransactionLabel(row[request.group_by] ?? "") !== label)) mergeFailure("group");
+    const value = (row: Transaction) => request.group_by === "product"
+      ? row.unified_product_name || row.product : row.counterparty ?? "";
+    const label = normalizeTransactionLabel(value(sourceRows[0]));
+    if (sourceRows.some((row) => normalizeTransactionLabel(value(row)) !== label)) mergeFailure("group");
     const partitions = new Map<string, Transaction[]>();
     for (const row of sourceRows) {
       const tags = [...new Set(row.tag_keys ?? [])].sort();
@@ -74,7 +76,7 @@ export function previewTransactionMerge(request: MergeTransactionsRequest): Merg
       const clearedFields: MergeGroupPreview["cleared_fields"] = names.size > 1 ? [secondary] : [];
       const after: Transaction = {
         client_id: randomUUID(), transaction_date: `${request.month}-01`, type: before[0].type,
-        counterparty: before[0].counterparty ?? "", product: before[0].product,
+        counterparty: before[0].counterparty ?? "", product: before[0].unified_product_name || before[0].product,
         [secondary]: names.size === 1 ? [...names][0] : "",
         category_key: before[0].category_key ?? null, category: before[0].category,
         amount: minor / 100, tag_keys: [],

@@ -3,16 +3,11 @@ import type {
   MonthSection,
   MonthWorkspace
 } from "../../types/month";
-import type {
-  TransactionBusinessTab
-} from "../../types/operations";
 import { businessLabel, t } from "../../i18n";
 import { money } from "../../domain/moneyFormat";
 import { type MonthMetrics } from "../monthEditorModel";
 import { reconciliationStatus, reconciliationTone } from "../analysisModel";
-import { debtSummary } from "../MonthDebtSection";
 import type { OperationState } from "../editorPrimitives";
-import { TRANSACTION_BUSINESS_TABS } from "./MonthEditorTransactionsSection";
 import { ReconciliationHint } from "../ReconciliationHint";
 
 interface MonthEditorHeaderProps {
@@ -23,15 +18,13 @@ interface MonthEditorHeaderProps {
   dirtySections: MonthSection[];
   monthMetrics: MonthMetrics;
   reconciliationTolerance: number;
-  businessTab: TransactionBusinessTab;
   statusBar?: ReactNode;
-  hasSelectedTransactions?: boolean;
+  businessTabs?: ReactNode;
   emptyMonth: boolean;
   deleteConfirm: string;
   showDeleteConfirm: boolean;
   onOpenImport: () => void;
-  onBusinessTabChange: (tab: TransactionBusinessTab) => void;
-  onApplyRules: () => Promise<void>;
+  onAddTransaction?: () => void;
   onReload: () => Promise<void>;
   onSave: () => Promise<void>;
   onLoad: () => Promise<void>;
@@ -68,8 +61,8 @@ function importButton(
       disabled={disabled}
       onClick={onOpenImport}
       title={t(
-        "支持 CSV、XLSX、XLS；导入前需要确认字段和收支映射",
-        "Supports CSV, XLSX, and XLS. Confirm fields and income/expense mappings before importing."
+        "支持第一行为字段名的标准 CSV、XLSX、XLS 账单",
+        "Accepts standard CSV, XLSX, and XLS statements with headers on the first row."
       )}
     >
       {t("导入账单", "Import statement")}
@@ -85,13 +78,13 @@ export function MonthEditorHeader({
   dirtySections,
   monthMetrics,
   reconciliationTolerance,
-  businessTab,
   statusBar,
+  businessTabs,
   emptyMonth,
   deleteConfirm,
   showDeleteConfirm,
   onOpenImport,
-  onBusinessTabChange,
+  onAddTransaction,
   onReload,
   onSave,
   onLoad,
@@ -104,51 +97,34 @@ export function MonthEditorHeader({
     ? ""
     : reconciliationStatus(monthMetrics.discrepancy, reconciliationTolerance);
   const showAllSections = activeSection === undefined;
+  const busy = state.kind === "pending";
+  const transactionActions = <>
+    {importButton(onOpenImport, busy)}
+    {onAddTransaction && <button type="button" onClick={onAddTransaction} disabled={busy || dirtySections.length > 0}>
+      {t("新增单笔", "Add transaction")}
+    </button>}
+  </>;
 
   return (
     <>
       {activeSection && (
-        <section className="asset-track-month-header asset-track-page-heading">
+        <section className={`asset-track-month-header asset-track-page-heading${businessTabs ? " asset-track-ledger-heading" : ""}`}>
           <div className="asset-track-page-heading-content">
             <div className="asset-track-page-heading-main">
               <h2>{activeSectionTitle(activeSection, draft)}</h2>
-              {activeSection && statusBar && <div className="asset-track-month-inline-status">{statusBar}</div>}
-              {activeSection === "transactions" && <div
-                className="asset-track-transaction-business-tabs"
-                role="tablist"
-                aria-label={t("流水业务类型", "Transaction business type")}
-              >
-                {TRANSACTION_BUSINESS_TABS.map((tab) => (
-                  <button
-                    key={tab.value}
-                    type="button"
-                    role="tab"
-                    className={businessTab === tab.value ? "is-active" : ""}
-                    aria-selected={businessTab === tab.value}
-                    onClick={() => onBusinessTabChange(tab.value)}
-                  >
-                    {t(tab.label, tab.englishLabel)}
-                  </button>
-                ))}
-              </div>}
+              {activeSection === "assets" && <span className="asset-track-page-heading-hint">
+                {t("资金账户请在设置中管理。", "Manage cash and investment accounts in settings.")}
+              </span>}
+              {activeSection === "fixed_assets" && <span className="asset-track-page-heading-hint">{t(
+                "固定资产不计入总资产、对账和消费计算。",
+                "Fixed assets are excluded from total assets, reconciliation, and spending calculations."
+              )}</span>}
+              {activeSection !== "transactions" && statusBar && <div className="asset-track-month-inline-status">{statusBar}</div>}
             </div>
-            {activeSection === "debts" && <span>{(() => {
-              const summary = debtSummary(draft.debts);
-              return t(
-                `本月相关 ${draft.debts.length} 笔 · 本月未还 ${money(summary.openAmount)} · 本月还清 ${summary.paidCount} 笔`,
-                `${draft.debts.length} related debts · Unpaid this month ${money(summary.openAmount)} · ${summary.paidCount} paid this month`
-              );
-            })()}</span>}
-            {activeSection === "fixed_assets" && <span>{t(
-              "固定资产不计入总资产、对账和消费计算。",
-              "Fixed assets are excluded from total assets, reconciliation, and spending calculations."
-            )}</span>}
           </div>
-          <div className="asset-track-page-actions">
-            {activeSection === "transactions" && <>
-              {importButton(onOpenImport, state.kind === "pending")}
-
-            </>}
+          {businessTabs}
+          {activeSection === "transactions" && <div className="asset-track-page-actions">{transactionActions}</div>}
+          {(activeSection === "assets" || activeSection === "fixed_assets") && <div className="asset-track-page-actions">
             <button
               type="button"
               disabled={state.kind === "pending"}
@@ -162,16 +138,12 @@ export function MonthEditorHeader({
               disabled={state.kind === "pending" || !dirtySections.includes(activeSection)}
               onClick={() => void onSave()}
             >
-              {{
-                assets: t("保存资产", "Save assets"),
-                transactions: t("保存流水", "Save transactions"),
-                debts: t("保存借款", "Save debts"),
-                fixed_assets: t("保存固定资产", "Save fixed assets")
-              }[activeSection]}
+              {activeSection === "assets" ? t("保存资产", "Save assets") : t("保存固定资产", "Save fixed assets")}
             </button>
-          </div>
+          </div>}
         </section>
       )}
+      {activeSection === "transactions" && statusBar}
 
       {showAllSections && <section className="asset-track-month-header">
         <div>
@@ -179,7 +151,7 @@ export function MonthEditorHeader({
           <span>{businessLabel(draft.status)} · revision {draft.revision}</span>
         </div>
         <div className="asset-track-actions">
-          {importButton(onOpenImport, state.kind === "pending")}
+          {transactionActions}
 
           <button
             type="button"

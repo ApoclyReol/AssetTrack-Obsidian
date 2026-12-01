@@ -100,7 +100,8 @@ function draftDebtActiveAt(
     if (!startDate || startDate > boundary) return 0;
     const paidDate = draftDebtPaidDate(row, currentMonthEnd);
     if (paidDate && paidDate <= boundary) return 0;
-    return Number(row.amount) || 0;
+    const repaid = sum((row.repayments ?? []).filter(entry => entry.date <= boundary).map(entry => entry.amount));
+    return Math.sign(row.amount) * Math.max(0, Math.abs(row.amount) - repaid);
   }));
 }
 

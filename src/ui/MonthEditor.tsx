@@ -1,6 +1,8 @@
 import { AssetTrackError } from "../application/errors";
+import { RuleMatcher } from "../domain/rules";
 import { ruleConflictMessages } from "./rules/ruleConflictMessages";
 import {
+  type ChangeEvent,
   forwardRef,
   useImperativeHandle,
   useRef,
@@ -11,64 +13,54 @@ import type {
   CsvColumnMapping
 } from "../types/csv";
 import type {
+  DebtEdit,
   FixedAsset,
-  MonthSection,
-  MonthWorkspace
+  MonthSection
 } from "../types/month";
 import type {
   AssetTrackSettings
 } from "../types/settings";
 import type {
-  Transaction
+  Transaction, TransactionProjectEdit
 } from "../types/transactions";
 import type { TransactionAnalysisDrilldown } from "../types/analysis";
-import type {
-  MonthEditorPort,
-  RuleWritePort
-} from "../services/ports";
-import { createTransactionDraft } from "./analysisModel";
-import { CsvImportDialog } from "./CsvImportDialog";
-import { displayError, t } from "../i18n";
+import type { MonthEditorPort } from "../services/ports";
+import type { TransactionBusinessTab } from "../types/operations";
+import { chooseAction, confirmAction } from "./ConfirmModal";
+import type { StatementResult } from "../types/statement";
+import type { SavedRule } from "../types/rules";
+import { t } from "../i18n";
 import type {
   EditorDraftSnapshot,
   MonthEditorDraftSnapshot
 } from "./editorDraft";
 import {
   number,
-  type SortState,
   Status,
-  messageFor,
-  transactionAmount
+  messageFor
 } from "./editorPrimitives";
 import {
   draftMonthMetrics,
+  readImportFile,
   isEmptyMonthDraft,
   type MonthMetrics
 } from "./monthEditorModel";
 import { MonthEditorHeader } from "./month/MonthEditorHeader";
 import { MonthEditorStatusBar } from "./month/MonthEditorStatusBar";
 import { MonthEditorAssetsSection } from "./month/MonthEditorAssetsSection";
-import { MonthEditorTransactionsSection } from "./month/MonthEditorTransactionsSection";
+import { openTransactionRecord, TransactionBusinessTabs, TransactionLedger } from "./month/TransactionLedger";
+import { LedgerRecordModal } from "./month/LedgerRecordModal";
+import { TransactionTagsForm } from "./month/TransactionRecordForm";
 import { MonthEditorSupplementalSections } from "./month/MonthEditorSupplementalSections";
 import { monthWorkflowSummary } from "./monthWorkflow";
 import { RuleCreationModal } from "./RuleCreationModal";
-import { TransactionToolbarIcon } from "./TransactionToolbarIcon";
-import { transactionKey as operationTransactionKey } from "../domain/transactionOperations";
-import { resolveRule, ruleCategoryType } from "../domain/rules";
+import { StatementImportModal } from "./StatementImportModal";
 import type { EditorSession } from "./editorSession";
 import { useMonthEditorSession } from "./month/useMonthEditorSession";
-import { useTransactionOperations } from "./month/useTransactionOperations";
-import {
-  useCsvImportSession
-} from "./month/useCsvImportSession";
-import type {
-  TransactionGroup
-} from "./transactionGrouping";
 
 export interface MonthEditorHandle extends EditorSession {
   requestDelete: () => void;
   openImport: () => void;
-  applyRules: () => Promise<void>;
 }
 
 export { MONTH_SECTIONS, type MonthMetrics } from "./monthEditorModel";
@@ -87,7 +79,7 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   activeSection?: MonthSection;
   onMetricsChange?: (metrics: MonthMetrics | null) => void;
   onDeleted: (next: string) => Promise<void>;
-  onSaved: () => Promise<void>;
+  onSaved: (importedMonth?: string) => Promise<void>;
   onNavigateSection?: (section: MonthSection) => Promise<void>;
   onNavigateAnalysis?: () => Promise<void>;
   onDataChanged?: () => void;
@@ -102,7 +94,6 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
 }>(function MonthEditor({
   app,
   api,
-  settings,
   hostWindow,
   month,
   months,
@@ -118,10 +109,7 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   onNavigateAnalysis,
   onDataChanged,
   initialDraft,
-  onSessionChange,
-  getCsvMapping,
-  saveCsvMapping,
-  clearCsvMapping
+  onSessionChange
 }, ref) {
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -142,18 +130,15 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   const {
     draft,
     categories,
-    rules,
     setRules,
-    rulesRevision,
     setRulesRevision,
     issues,
     state,
     setState,
     dirtySections,
     dirtySectionsRef,
-    pendingOperationLogsRef,
-    transactionResetVersion,
     load,
+    commitLedgerRecord,
     mark,
     reloadCurrentSection,
     save,
@@ -163,51 +148,82 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     hasUnsavedChanges,
     getDraftSnapshot
   } = session;
-  // MonthWorkspace is the canonical snapshot used to render this editor. It
-  // already contains the tag definitions that belong to the loaded month, so
-  // use it immediately instead of waiting for a second taxonomy request. The
-  // transaction tag editor refreshes the global taxonomy on demand through
-  // `loadTags`, which keeps long-lived drafts current without rendering an
-  // empty selector during the initial async load.
   const tags = draft?.tags ?? [];
-  const operations = useTransactionOperations({
-    app,
-    api,
-    settings,
-    hostWindow,
-    month,
-    draft,
-    categories,
-    tags,
-    rules,
-    rulesRevision,
-    setState,
-    mark,
-    pendingOperationLogsRef,
-    transactionResetVersion,
-    dataVersion
-  });
-  const csv = useCsvImportSession({
-    api,
-    month,
-    activeSection,
-    draft,
-    setState,
-    mark,
-    invalidatePendingOperationLogs: operations.invalidatePendingOperationLogs,
-    saveCsvMapping
-  });
-  const [summarySort, setSummarySort] = useState<SortState>({
-    key: "count",
-    direction: "desc"
-  });
-  const [expandedGroup, setExpandedGroup] = useState("");
-  const [transactionViewMode, setTransactionViewMode] = useState<"detail" | "product" | "counterparty">("detail");
+  const [businessTab, setBusinessTab] = useState<TransactionBusinessTab>("outgoing");
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
+  const importBusy = useRef(false);
+  const ruleLookupPending = useRef(false);
+  const [statementReceipt, setStatementReceipt] = useState<StatementResult | null>(null);
+  const openImport = () => {
+    if (!api.importStatement || importBusy.current) return;
+    if (dirtySectionsRef.current.length) {
+      new Notice(t("请先保存本月编辑，再导入账单。", "Save the current changes before importing."));
+      return;
+    }
+    const chooseFile = () => csvInputRef.current?.click();
+    if (app) new StatementImportModal(app, chooseFile).open();
+    else chooseFile();
+  };
+  const importStatement = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !api.importStatement || importBusy.current) return;
+    if (dirtySectionsRef.current.length) {
+      new Notice(t("请先保存本月编辑，再导入账单。", "Save the current changes before importing."));
+      return;
+    }
+    importBusy.current = true;
+    setStatementReceipt(null);
+    setState({ kind: "pending", message: t("正在导入标准账单…", "Importing the standard statement…") });
+    try {
+      const content = await readImportFile(file);
+      let result: StatementResult;
+      try {
+        result = await api.importStatement(month, file.name, content);
+      } catch (error) {
+        if (!(error instanceof AssetTrackError) || error.code !== "statement.existing_month" || !app) throw error;
+        if (!await confirmAction(app, t("追加本月流水", "Append to this month"),
+          t("本月已有流水。请确认文件只包含尚未入账的流水。", "This month already has transactions. Confirm that the file contains only new entries."),
+          t("追加导入", "Append statement"))) {
+          setState({ kind: "idle" });
+          return;
+        }
+        result = await api.importStatement(month, file.name, content, true);
+      }
+      if (result.month === month) await load();
+      else new Notice(t(`已打开账单所属月份 ${result.month}，导入 ${result.rows} 笔。`,
+        `Opened ${result.month} and imported ${result.rows} entries.`));
+      await onSaved(result.month);
+      setStatementReceipt(result);
+      setState({ kind: "idle" });
+    } catch (error) {
+      const message = error instanceof AssetTrackError && error.code.startsWith("statement.") ? error.message : messageFor(error);
+      setState({ kind: "error", message });
+      new Notice(message);
+    } finally {
+      importBusy.current = false;
+    }
+  };
+  const downloadSource = async (id: number) => {
+    try {
+      const source = await api.statementFile?.(id);
+      if (!source) return;
+      const data = Uint8Array.from(hostWindow.atob(source.content), (character) => character.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([data]));
+      const anchor = hostWindow.document.body.createEl("a");
+      anchor.href = url;
+      anchor.download = source.filename;
+      anchor.click();
+      anchor.remove();
+      hostWindow.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      new Notice(messageFor(error));
+    }
+  };
   const [lastSavedAt, setLastSavedAt] = useState<string>();
   const actionRef = useRef<MonthEditorHandle>({
     requestDelete: () => undefined,
     openImport: () => undefined,
-    applyRules: async () => undefined,
     save: async () => false,
     saveAll: async () => false,
     discard: async () => undefined,
@@ -218,7 +234,6 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   useImperativeHandle(ref, () => ({
     requestDelete: () => actionRef.current.requestDelete(),
     openImport: () => actionRef.current.openImport(),
-    applyRules: () => actionRef.current.applyRules(),
     save: () => actionRef.current.save(),
     saveAll: () => actionRef.current.saveAll(),
     discard: () => actionRef.current.discard(),
@@ -231,81 +246,6 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   const monthMetrics = draftMonthMetrics(draft);
   const emptyMonth = isEmptyMonthDraft(draft, dirtySections.length > 0);
   const showAllSections = activeSection === undefined;
-
-  const updatedTransactionRow = (
-    row: Transaction,
-    field: keyof Transaction,
-    value: string
-  ): Transaction => {
-    const next = {
-      ...row,
-      [field]: field === "amount"
-        ? transactionAmount(value)
-        : field === "tag_keys"
-          ? (() => {
-              try {
-                const parsed = JSON.parse(value) as unknown;
-                return Array.isArray(parsed)
-                  ? [...new Set(parsed.map((item) => String(item).trim()).filter(Boolean))]
-                  : [];
-              } catch {
-                return value.split(",").map((item) => item.trim()).filter(Boolean);
-              }
-            })()
-          : value
-    };
-    if (field === "type" && ["代付", "加仓", "提现"].includes(value)) {
-      if (value !== "代付") {
-        next.category = "";
-        next.category_key = null;
-      }
-    }
-    if (field === "type" && ["加仓", "提现"].includes(value)) {
-      next.account_key = next.account_key
-        ?? draft.investment_accounts.find((account) => account.is_active)?.account_key
-        ?? draft.investment_accounts[0]?.account_key
-        ?? null;
-    } else if (field === "type" && !["加仓", "提现"].includes(value)) {
-      next.account_key = null;
-    }
-    if (next.type === "加仓" || next.type === "提现") {
-      next.counterparty = next.type;
-      next.product = next.account_key ?? next.type;
-    }
-    if (field === "category_key") {
-      next.category =
-        categories.find((category) => category.category_key === value)?.name ?? "";
-    }
-    return next;
-  };
-
-  const updateTransaction = (
-    index: number,
-    field: keyof Transaction,
-    value: string
-  ) => {
-    const rows = draft.transactions.map((row, rowIndex) => {
-      if (rowIndex !== index) return row;
-      return updatedTransactionRow(row, field, value);
-    });
-    operations.invalidatePendingOperationLogs();
-    mark({ ...draft, transactions: rows }, "transactions");
-  };
-
-  const updateTransactionGroup = (
-    indexes: readonly number[],
-    field: keyof Transaction,
-    value: string
-  ) => {
-    const targetIndexes = new Set(indexes);
-    const rows = draft.transactions.map((row, rowIndex) =>
-      targetIndexes.has(rowIndex)
-        ? updatedTransactionRow(row, field, value)
-        : row
-    );
-    operations.invalidatePendingOperationLogs();
-    mark({ ...draft, transactions: rows }, "transactions");
-  };
 
   const updateAsset = (index: number, field: keyof FixedAsset, value: string) => {
     const rows = draft.fixed_assets.map((row, rowIndex) =>
@@ -341,36 +281,6 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     }, "assets");
   };
 
-  const deleteTransaction = (index: number) => {
-    const transactions = draft.transactions.filter((_, item) => item !== index);
-    operations.recordUndo(transactions, t("删除流水", "Delete transaction"));
-    operations.invalidatePendingOperationLogs();
-    mark({ ...draft, transactions }, "transactions");
-  };
-
-  const addTransaction = (title: string) => {
-    operations.invalidatePendingOperationLogs();
-    const transaction = createTransactionDraft(title, month, categories);
-    if (title === "加仓" || title === "提现") {
-      transaction.account_key = draft.investment_accounts.find((account) => account.is_active)?.account_key
-        ?? draft.investment_accounts[0]?.account_key
-        ?? null;
-      transaction.counterparty = title;
-      transaction.product = transaction.account_key ?? title;
-    }
-    mark({
-      ...draft,
-      transactions: [
-        ...draft.transactions,
-        transaction
-      ]
-    }, "transactions");
-  };
-
-  const updateDebts = (rows: MonthWorkspace["debts"]) => {
-    mark({ ...draft, debts: rows }, "debts");
-  };
-
   const deleteFixedAsset = (index: number) => {
     mark({
       ...draft,
@@ -397,89 +307,108 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     }, "fixed_assets");
   };
 
-  const openRuleCreationForRow = (
-    row: Transaction,
-    rowIndex: number,
-    preferredScope?: "product" | "merchant" | "merchant_product",
-    suggestedAmount: number | null = Math.round(row.amount * 100)
-  ) => {
-    if (!app || (row.type !== "支出" && row.type !== "收入" && row.type !== "代付")) return;
-    const ruleTransactionType = row.type;
-    const category = categories.find((item) => item.category_key === row.category_key
-      && item.transaction_type === ruleCategoryType(ruleTransactionType));
-    const matchScope = preferredScope
-      ?? (row.counterparty?.trim() ? "merchant_product" : "product");
-    new RuleCreationModal({
-      app,
-      suggestedAmount,
-      categories,
-      rules,
-      initial: {
-        transaction_type: ruleTransactionType,
-        match_scope: matchScope,
-        counterparty: matchScope === "product" ? "" : row.counterparty ?? "",
-        product: matchScope === "merchant" ? "" : row.product,
-        category_key: category?.category_key ?? "",
-        category: category?.name ?? row.category
-      },
-      onConfirm: async (rule) => {
-        const shell = await api.ruleWorkspaceShell();
-        if ((rulesRevision !== null && shell.rules_revision !== rulesRevision)
-          || (rule.id != null && !shell.rules.some((item) => item.id === rule.id))) {
-          throw new AssetTrackError({ code: "revision_conflict", status: 409 });
-        }
-        const nextRules = rule.id
-          ? shell.rules.map((item) => item.id === rule.id ? rule : item)
-          : [...shell.rules, rule];
-        const conflicts = ruleConflictMessages(nextRules);
-        if (conflicts.length) throw new Error(conflicts.map((item) => item.message).join("\n"));
-        const selectedKey = operationTransactionKey(row, rowIndex);
-        const saved = await (api as MonthEditorPort & RuleWritePort).saveRules(shell.rules_revision, nextRules.map((item) => ({ ...item })), {
-          source_page: "记录/流水",
-          operation_type: rule.id ? "save-rules" : "create-rule",
-          selection: [selectedKey],
-          metadata: { rule_id: rule.id ?? null }
-        });
-        // The rule revision is part of any pending transaction-operation
-        // preview. A directly created rule invalidates those previews even
-        // though the current draft rows themselves remain usable.
-        operations.invalidatePendingOperationLogs();
-        acknowledgeDataChange();
-        onDataChanged?.();
-        setRules(saved.rows);
-        setRulesRevision(saved.revision);
+  const openTransactionRule = async (row: Transaction) => {
+    if (!app || ruleLookupPending.current || (row.type !== "支出" && row.type !== "收入" && row.type !== "代付")) return;
+    const type = row.type;
+    ruleLookupPending.current = true;
+    try {
+      const shell = await api.ruleWorkspaceShell();
+      let source = row;
+      if (row.import_id && row.source_row && api.statementRuleSource) {
         try {
-          const updatedShell = await api.ruleWorkspaceShell();
-          setRules(updatedShell.rules);
-          setRulesRevision(updatedShell.rules_revision);
-          new Notice(t("规则已保存；历史流水未自动改写。", "Rule saved; historical transactions were not rewritten."));
+          source = { ...row, ...await api.statementRuleSource(row.import_id, row.source_row) };
         } catch (error) {
-          new Notice(t(
-            `规则已保存，但规则列表刷新失败：${messageFor(error)}`,
-            `Rule saved, but the rule list could not refresh: ${messageFor(error)}`
-          ));
+          if (!(error instanceof AssetTrackError && error.code.startsWith("statement."))) throw error;
         }
       }
-    }).open();
+      const match = new RuleMatcher(shell.rules).resolve(source);
+      const candidates = shell.rules.filter(rule => rule.id != null && match.rule_ids.includes(rule.id));
+      let selected = candidates[0];
+      if (candidates.length > 1) {
+        const message = match.project_alias
+          ? match.status === "conflict"
+            ? t(`项目「${match.project_alias}」关联多个分类。`, `Project “${match.project_alias}” has several categories.`)
+            : t(`以下规则为项目「${match.project_alias}」提供分类。`, `These rules provide the category for “${match.project_alias}”.`)
+          : match.status === "conflict"
+            ? t("以下规则命中了同一笔流水，分类不同。", "These rules match the same entry with different categories.")
+            : t("以下规则均匹配这笔流水。", "These rules match the same entry.");
+        const key = await chooseAction(app, t("选择匹配规则", "Choose a matching rule"),
+          message,
+          candidates.map(rule => ({ value: String(rule.id), text: `#${rule.id} · ${rule.category}` })));
+        if (key === null) return;
+        selected = candidates.find(rule => String(rule.id) === key) ?? selected;
+      }
+      new RuleCreationModal({
+        app,
+        sampleRows: row.id === undefined ? [...draft.transactions, source]
+          : draft.transactions.map(item => item.id === row.id ? source : item),
+        categories: shell.categories,
+        rules: shell.rules,
+        initial: selected ?? {
+          transaction_type: type, counterparty: source.counterparty, product: source.product,
+          keyword: !source.product && !source.counterparty && source.unified_product_name
+            ? `项目:${JSON.stringify(source.unified_product_name)}` : undefined,
+          category_key: row.category_key ?? "", category: row.category, rewrite_product: row.unified_product_name ?? ""
+        },
+        onConfirm: async (rule) => {
+          const nextRules: SavedRule[] = selected
+            ? shell.rules.map(item => item.id === selected.id ? rule : item)
+            : [...shell.rules, rule];
+          const conflicts = ruleConflictMessages(nextRules);
+          if (conflicts.length) throw new Error(conflicts.map(item => item.message).join("\n"));
+          const saved = await api.saveRules(shell.rules_revision, nextRules.map(item => ({ ...item })), {
+            source_page: "记录/流水", operation_type: selected ? "save-rules" : "create-rule",
+            selection: row.id === undefined ? [] : [`id:${row.id}`]
+          });
+          acknowledgeDataChange();
+          onDataChanged?.();
+          setRules(saved.rows);
+          setRulesRevision(saved.revision);
+          new Notice(t("规则已保存。", "Rule saved."));
+        }
+      }).open();
+    } catch (error) {
+      new Notice(messageFor(error));
+    } finally {
+      ruleLookupPending.current = false;
+    }
   };
 
-  const openRuleCreationForGroup = (group: TransactionGroup) => {
-    const rowIndex = group.indexes.find((index) => Boolean(draft.transactions[index]));
-    if (rowIndex === undefined) return;
-    const row = draft.transactions[rowIndex];
-    if (!row) return;
-    openRuleCreationForRow(
-      row,
-      rowIndex,
-      group.groupBy === "product" ? "product" : "merchant",
-      group.indexes.every((index) => Math.round(draft.transactions[index].amount * 100) === Math.round(row.amount * 100)) ? Math.round(row.amount * 100) : null
-    );
+  const openRecord = (row?: Transaction) => {
+    if (!app || dirtySections.length > 0 || state.kind === "pending") return;
+    openTransactionRecord({
+      app, month, tab: businessTab, row, categories, tags,
+      onEdit: (edit) => commitLedgerRecord(() => api.editTransaction(month, draft.revision, edit)),
+      onRemember: (entry) => void openTransactionRule(entry)
+    });
+  };
+
+  const editDebt = (edit: DebtEdit) => commitLedgerRecord(() => api.editDebt(month, draft.revision, draft.debt_revision, edit));
+  const saveTransaction = (row: Transaction) => commitLedgerRecord(() => api.editTransaction(month, draft.revision, { action: "save", row }));
+  const saveProject = (edit: TransactionProjectEdit) => commitLedgerRecord(() => api.editTransaction(month, draft.revision, edit));
+  const openTags = (row: Transaction) => {
+    if (!app) return;
+    new LedgerRecordModal(app, t("编辑标签", "Edit tags"), close =>
+      <TransactionTagsForm row={row} tags={tags} onSave={saveTransaction} onClose={close} />).open();
+  };
+  const deleteTransaction = async (row: Transaction) => {
+    if (!app || row.id === undefined) return;
+    const id = row.id;
+    const confirmed = await confirmAction(app, t("删除流水", "Delete transaction"),
+      row.import_id ? t("删除这笔流水？原账单将保留。", "Delete this entry? The source statement will be kept.")
+        : t("删除这笔流水？", "Delete this entry?"), t("删除流水", "Delete transaction"));
+    if (!confirmed) return;
+    try {
+      await commitLedgerRecord(() => api.editTransaction(month, draft.revision, { action: "delete", id }));
+    } catch (error) {
+      new Notice(messageFor(error));
+    }
   };
 
   const saveAndClearImportFeedback = async (): Promise<boolean> => {
     const saved = await save();
     if (saved) {
-      csv.clearImportFeedback();
+      setStatementReceipt(null);
       setLastSavedAt(new Date().toLocaleTimeString());
     }
     return saved;
@@ -488,32 +417,10 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   const saveAllAndClearImportFeedback = async (): Promise<boolean> => {
     const saved = await saveAll();
     if (saved) {
-      csv.clearImportFeedback();
+      setStatementReceipt(null);
       setLastSavedAt(new Date().toLocaleTimeString());
     }
     return saved;
-  };
-
-  const renderRuleControls = ({ row, index }: { row: Transaction; index: number }) => {
-    if (row.type !== "支出" && row.type !== "收入" && row.type !== "代付") return null;
-    const explanation = resolveRule(row, rules);
-    if (explanation.status === "none") {
-      return <span className="asset-track-rule-indicator is-no-rule">
-        <button className="asset-track-rule-button" type="button" onClick={() => openRuleCreationForRow(row, index)}>{t("新建规则", "New rule")}</button>
-      </span>;
-    }
-    const label = explanation.status === "matched"
-      ? t(`规则 #${explanation.selected_rule_id ?? "?"}`, `Rule #${explanation.selected_rule_id ?? "?"}`)
-      : t(`冲突 #${explanation.rule_ids.join(",")}`, `Conflict #${explanation.rule_ids.join(",")}`);
-    return <span className={`asset-track-rule-indicator is-${explanation.status}`}>
-      <button
-        type="button"
-        className="asset-track-rule-button"
-        title={displayError(explanation.reason)}
-        aria-label={label}
-        onClick={(event) => event.preventDefault()}
-      >{label}</button>
-    </span>;
   };
 
   const deleteMonth = async () => {
@@ -551,8 +458,7 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
 
   actionRef.current = {
     requestDelete,
-    openImport: csv.openImport,
-    applyRules: operations.applyRules,
+    openImport: openImport,
     save: saveAndClearImportFeedback,
     saveAll: saveAllAndClearImportFeedback,
     discard: reloadCurrentSection,
@@ -574,10 +480,8 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     }
     if (workflow.nextSection === "transactions") {
       if (workflow.status === "not-started") {
-        csv.openImport();
-      } else if (activeSection === undefined || activeSection === "transactions") {
-        setTransactionViewMode("detail");
-      } else {
+        openImport();
+      } else if (activeSection !== undefined && activeSection !== "transactions") {
         await onNavigateSection?.("transactions");
       }
       return;
@@ -586,45 +490,41 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   };
   const statusBar = <MonthEditorStatusBar
     state={state}
+    feedback={null}
     workflow={workflow}
     issues={issues}
-    feedback={csv.importFeedback}
     lastSavedAt={lastSavedAt}
     activeSection={activeSection}
     compact={activeSection !== undefined}
     onNextStep={goToNextStep}
-    onRetryImport={csv.openImport}
+    onRetryImport={openImport}
     onSaveImport={saveAndClearImportFeedback}
-    onDismissImport={csv.clearImportFeedback}
+    onDismissImport={() => setStatementReceipt(null)}
     onViewTransactions={onNavigateSection
       ? () => { void onNavigateSection("transactions"); }
       : undefined}
   />;
+  const sectionStatus = activeSection === "transactions"
+    ? (importBusy.current || state.kind === "error" ? <Status state={state} /> : undefined)
+    : activeSection ? <Status state={state} /> : statusBar;
 
   return (
-    <main className="asset-track-editor">
-      {csv.csvSource && (
-        <CsvImportDialog
-          hostWindow={hostWindow}
-          inspection={csv.csvSource.inspection}
-          savedMapping={getCsvMapping(
-            csv.csvSource.inspection.header_signature
-          )}
-          onCancel={csv.cancelImport}
-          onHeaderRowChange={csv.selectCsvStructure}
-          onPreview={csv.previewMappedCsv}
-          onApply={csv.applyCsvPreview}
-          onClearSavedMapping={clearCsvMapping}
-        />
-      )}
-
-      <input
-        ref={csv.csvInputRef}
-        type="file"
-        accept=".csv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        hidden
-        onChange={(event) => void csv.importCsv(event)}
-      />
+    <main className={activeSection === "transactions" || activeSection === "fixed_assets"
+      ? "asset-track-editor asset-track-fit-page" : "asset-track-editor"}>
+      <input ref={csvInputRef} type="file" accept=".csv,.xls,.xlsx" hidden
+        onChange={(event) => void importStatement(event)} />
+      {statementReceipt && <section className="asset-track-statement-receipt" role="status">
+        <strong>{statementReceipt.duplicate
+          ? t("此账单已导入", "This statement was already imported")
+          : t(`已导入 ${statementReceipt.rows} 笔 · 待分类 ${statementReceipt.unclassified} 笔`,
+            `Imported ${statementReceipt.rows} · ${statementReceipt.unclassified} uncategorized`)}</strong>
+        {Object.entries(statementReceipt.summary).map(([type, total]) =>
+          <span key={type}>{type} {total.rows} · {total.amount.toFixed(2)}</span>)}
+        {!!statementReceipt.warnings.length && <details><summary>{t("查看导入提醒", "Import notes")}</summary>
+          <ul>{statementReceipt.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+        </details>}
+        <button type="button" onClick={() => setStatementReceipt(null)}>{t("关闭", "Close")}</button>
+      </section>}
       <MonthEditorHeader
         activeSection={activeSection}
         draft={draft}
@@ -633,15 +533,14 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
         dirtySections={dirtySections}
         monthMetrics={monthMetrics}
         reconciliationTolerance={reconciliationTolerance}
-        businessTab={operations.businessTab}
-        statusBar={activeSection ? statusBar : undefined}
-        hasSelectedTransactions={operations.selectedTransactionKeys.size > 0}
+        statusBar={sectionStatus}
+        businessTabs={activeSection === "transactions"
+          ? <TransactionBusinessTabs tab={businessTab} onChange={setBusinessTab} /> : undefined}
         emptyMonth={emptyMonth}
         deleteConfirm={deleteConfirm}
         showDeleteConfirm={showDeleteConfirm}
-        onOpenImport={csv.openImport}
-        onBusinessTabChange={operations.changeBusinessTab}
-        onApplyRules={operations.applyRules}
+        onOpenImport={openImport}
+        onAddTransaction={app ? () => openRecord() : undefined}
         onReload={reloadCurrentSection}
         onSave={async () => { await saveAndClearImportFeedback(); }}
         onLoad={load}
@@ -654,108 +553,52 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
         }}
       />
       {activeSection === undefined && statusBar}
+      {(activeSection === "transactions" || activeSection === "debts") && dirtySections.length > 0 &&
+        <div className="asset-track-ledger-toolbar asset-track-status is-warning">
+          <span>{t("本月有旧草稿，请先保存或放弃。", "This month has an existing draft. Save or discard it first.")}</span>
+          <div className="asset-track-ledger-detail-actions">
+            <button type="button" disabled={state.kind === "pending"} onClick={() => void discardAll()}>
+              {t("放弃草稿", "Discard draft")}
+            </button>
+            <button type="button" disabled={state.kind === "pending"} onClick={() =>
+              void (dirtySections.length === 1 && dirtySections[0] === activeSection
+                ? saveAndClearImportFeedback() : saveAllAndClearImportFeedback())}>
+              {t("保存草稿", "Save draft")}
+            </button>
+          </div>
+        </div>}
       {(showAllSections || activeSection === "assets") && <MonthEditorAssetsSection
         draft={draft}
         onCashBalanceChange={updateCashBalance}
         onInvestmentChange={updateInvestment}
       />}
-      {(showAllSections || activeSection === "transactions") && <MonthEditorTransactionsSection
-        app={app}
-        month={month}
-        draft={draft}
+      {(showAllSections || activeSection === "transactions") && <TransactionLedger
+        rows={draft.transactions}
         categories={categories}
         tags={tags}
-        loadTags={api.taxonomy ? async () => (await api.taxonomy!()).tags : undefined}
-        transactionDrilldown={transactionDrilldown}
-        onClearTransactionDrilldown={onClearTransactionDrilldown}
-        issues={issues}
-        rules={rules}
-        summarySort={summarySort}
-        expandedGroup={expandedGroup}
-        onSummarySort={setSummarySort}
-        onExpandedGroupChange={setExpandedGroup}
-        onUpdate={updateTransaction}
-        onUpdateGroup={updateTransactionGroup}
-        onDelete={deleteTransaction}
-        onAdd={addTransaction}
-        businessTab={operations.businessTab}
-        onBusinessTabChange={operations.changeBusinessTab}
-        showBusinessTabs={activeSection !== "transactions"}
-        viewMode={transactionViewMode}
-        onViewModeChange={setTransactionViewMode}
-        selectedTransactionKeys={operations.selectedTransactionKeys}
-        onSelectedTransactionKeysChange={operations.onSelectedTransactionKeysChange}
-        onMergeGroup={(group) => void operations.mergeGroup(group)}
-        onCreateRule={openRuleCreationForGroup}
-        renderBatchActions={({ businessTab: currentTab, selectedTransactionKeys: keys }) => <>
-          <div className="asset-track-transaction-tool-group">
-            <div className="asset-track-transaction-group-heading"><strong>{t("分类", "Classification")}</strong></div>
-            <div className="asset-track-transaction-toolbar-buttons">
-              <button type="button" disabled={state.kind === "pending"}
-                title={keys.size ? t("应用规则到选中流水", "Apply rules to the selected transactions") : t("应用规则到本月全部流水", "Apply rules to all transactions in this month")}
-                onClick={() => void operations.applyRules(keys)}><TransactionToolbarIcon name="git-branch" />{t("规则分类", "Rule classification")}</button>
-              <button type="button" disabled={state.kind === "pending" || keys.size === 0}
-                onClick={() => void operations.executeAiClassification(currentTab, keys)}><TransactionToolbarIcon name="sparkles" />{t("AI 分类", "AI classification")}</button>
-              <button type="button" disabled={state.kind === "pending" || keys.size === 0}
-                onClick={() => operations.openBatchEdit("bulk-edit-category", currentTab, keys,
-                  row => row.type === "支出" || row.type === "收入" || row.type === "代付")}>
-                <TransactionToolbarIcon name="layout-grid" />{t("修改分类", "Edit category")}
-              </button>
-            </div>
-          </div>
-          <div className="asset-track-transaction-tool-group">
-            <div className="asset-track-transaction-group-heading"><strong>{t("编辑", "Edit")}</strong></div>
-            <div className="asset-track-transaction-toolbar-buttons">
-              <button type="button" disabled={state.kind === "pending" || keys.size === 0}
-                onClick={() => operations.openInfoEdit(currentTab, keys)}><TransactionToolbarIcon name="pencil" />{t("编辑信息", "Edit information")}</button>
-              <button type="button" disabled={state.kind === "pending" || keys.size === 0}
-                onClick={() => operations.openTagBatchEdit("bulk-add-tag", currentTab, keys,
-                  row => row.type === "支出" || row.type === "收入" || row.type === "代付")}>
-                <TransactionToolbarIcon name="tags" />{t("编辑标签", "Edit tags")}
-              </button>
-              <button type="button" disabled={state.kind === "pending" || !operations.canUndo}
-                title={operations.undoLabel ? t(`撤回上一步「${operations.undoLabel}」，与当前选择无关`, `Undo “${operations.undoLabel}”, regardless of the current selection`) : t("暂无可撤回的草稿操作", "No draft operation to undo")}
-                onClick={operations.undo}><TransactionToolbarIcon name="undo-2" />{t("撤回", "Undo")}</button>
-            </div>
-          </div>
-        </>}
-        renderRuleControls={renderRuleControls}
-        renderTransactionActions={({ row, transactionKey, businessTab: currentTab }) => {
-          if (transactionKey === null) return null;
-          if (currentTab === "incoming" && row.type === "收入") {
-            return <button
-              type="button"
-              disabled={state.kind === "pending"}
-              onClick={() => void operations.executeSelectedOperation(
-                "income-to-daifu",
-                currentTab,
-                new Set([transactionKey]),
-                (candidate) => candidate.type === "收入"
-              )}
-            >{t("转为代付", "Convert to paid on behalf")}</button>;
-          }
-          if (currentTab === "incoming" && row.type === "代付") {
-            return <button
-              type="button"
-              disabled={state.kind === "pending"}
-              onClick={() => void operations.executeSelectedOperation(
-                "daifu-to-income",
-                currentTab,
-                new Set([transactionKey]),
-                (candidate) => candidate.type === "代付"
-              )}
-            >{t("转为收入", "Convert to income")}</button>;
-          }
-          return null;
-        }}
+        tab={businessTab}
+        onTabChange={showAllSections ? setBusinessTab : undefined}
+        drilldown={transactionDrilldown}
+        onClearDrilldown={onClearTransactionDrilldown}
+        onTags={app ? openTags : undefined}
+        onDelete={app ? row => void deleteTransaction(row) : undefined}
+        onRule={app ? row => void openTransactionRule(row) : undefined}
+        onSaveRecord={app ? saveTransaction : undefined}
+        onSaveProject={app ? saveProject : undefined}
+        onSource={(id) => { void downloadSource(id); }}
+        orphanedSources={draft.statement_files?.filter(file =>
+          !draft.transactions.some(row => row.import_id === file.id))}
+        disabled={state.kind === "pending" || dirtySections.length > 0}
+        editingBlocked={dirtySections.length > 0}
       />}
       {(showAllSections || activeSection === "debts" || activeSection === "fixed_assets") && <MonthEditorSupplementalSections
+        app={app}
         month={month}
         activeSection={activeSection === "debts" || activeSection === "fixed_assets" ? activeSection : undefined}
         debts={draft.debts}
         fixedAssets={draft.fixed_assets}
-        onDebtsChange={updateDebts}
-        onBlocked={(message) => new Notice(message)}
+        onDebtEdit={editDebt}
+        debtActionsDisabled={state.kind === "pending" || dirtySections.length > 0}
         onFixedAssetUpdate={updateAsset}
         onFixedAssetDelete={deleteFixedAsset}
         onFixedAssetAdd={addFixedAsset}

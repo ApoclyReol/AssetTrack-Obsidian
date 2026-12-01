@@ -191,25 +191,14 @@ export class AnalysisReadModel {
   ): Map<string, number> {
     const orderedMonths = [...new Set(months)].sort();
     if (!orderedMonths.length) return new Map();
-    const latestEnd = monthEnd(orderedMonths.at(-1)!);
-    const debts = rows(db.prepare(`
-      SELECT amount,start_date,is_paid,paid_date
-      FROM debt_manager
-      WHERE start_date<=?
-    `).all(latestEnd));
+    const netDebt = db.prepare(`SELECT coalesce(sum(
+      CASE WHEN d.is_paid=1 AND d.paid_date<= ? THEN 0 ELSE d.amount
+        - sign(d.amount) * coalesce((SELECT sum(p.amount) FROM debt_repayments p
+          WHERE p.debt_id=d.id AND p.date<= ?),0) END),0) AS total
+      FROM debt_manager d WHERE d.start_date<= ?`);
     return new Map(orderedMonths.map((month) => {
       const end = monthEnd(month);
-      const total = sum(debts
-        .filter((row) =>
-          String(row.start_date) <= end
-          && (
-            Number(row.is_paid ?? 0) === 0
-            || Boolean(row.paid_date)
-              && String(row.paid_date) > end
-          )
-        )
-        .map((row) => Number(row.amount ?? 0)));
-      return [month, total];
+      return [month, roundHalfEven(Number(netDebt.get(end, end, end)?.total ?? 0))];
     }));
   }
 
@@ -450,77 +439,22 @@ export class AnalysisReadModel {
       ? this.context.investmentAccounts(db, previousValue)
       : [];
     const previousPosition = previousInvestmentAccounts.length
+      && Boolean(db.prepare("SELECT 1 FROM investment_account_balances WHERE month=?").get(month))
+      && Boolean(db.prepare("SELECT 1 FROM investment_account_balances WHERE month=?").get(previousValue ?? ""))
       ? sum(previousInvestmentAccounts.map((account) =>
           account.market_value + account.cash_balance
         ))
       : null;
-    const previousInvestmentByKey = new Map(
-      previousInvestmentAccounts.map((account) => [account.account_key, account])
-    );
-    const investmentAccounts: InvestmentAccountAnalysis[] = investments.map((account) => {
-      const accountTransactions = transactions.filter(
-        (transaction) => transaction.account_key === account.account_key
-          && (transaction.type === "加仓" || transaction.type === "提现")
-      );
-      const deposit = sum(accountTransactions
-        .filter((transaction) => transaction.type === "加仓")
-        .map((transaction) => transaction.amount));
-      const withdraw = sum(accountTransactions
-        .filter((transaction) => transaction.type === "提现")
-        .map((transaction) => transaction.amount));
-      const accountPosition = account.market_value + account.cash_balance;
-      const flowAdjustedAccountPosition = accountPosition - deposit + withdraw;
-      const flowAdjustedAccountPrincipal = account.principal - deposit + withdraw;
-      const accountRoi = flowAdjustedAccountPrincipal > 0
-        ? (flowAdjustedAccountPosition - flowAdjustedAccountPrincipal) / flowAdjustedAccountPrincipal * 100
-        : 0;
-      const previousAccount = previousInvestmentByKey.get(account.account_key);
-      const previousAccountPosition = previousAccount
-        ? previousAccount.market_value + previousAccount.cash_balance
-        : null;
-      const previousAccountTransactions = previousTransactions.filter(
-        (transaction) => transaction.account_key === account.account_key
-          && (transaction.type === "加仓" || transaction.type === "提现")
-      );
-      const previousDeposit = sum(previousAccountTransactions
-        .filter((transaction) => transaction.type === "加仓")
-        .map((transaction) => transaction.amount));
-      const previousWithdraw = sum(previousAccountTransactions
-        .filter((transaction) => transaction.type === "提现")
-        .map((transaction) => transaction.amount));
-      const previousAccountAdjustedPosition = previousAccountPosition === null
-        ? null
-        : previousAccountPosition - previousDeposit + previousWithdraw;
-      const previousAccountAdjustedPrincipal = previousAccount
-        ? previousAccount.principal - previousDeposit + previousWithdraw
-        : null;
-      const previousAccountRoi = previousAccount && previousAccountAdjustedPrincipal !== null && previousAccountAdjustedPrincipal > 0
-        ? (previousAccountAdjustedPosition! - previousAccountAdjustedPrincipal) / previousAccountAdjustedPrincipal * 100
-        : previousAccount ? 0 : null;
-      return {
-        account_key: account.account_key,
-        name: account.name ?? account.account_key,
-        principal: roundHalfEven(account.principal),
-        deposit: roundHalfEven(deposit),
-        withdraw: roundHalfEven(withdraw),
-        market_value: roundHalfEven(account.market_value),
-        cash_balance: roundHalfEven(account.cash_balance),
-        position: roundHalfEven(accountPosition),
-        profit: roundHalfEven(flowAdjustedAccountPosition - flowAdjustedAccountPrincipal),
-        roi_percent: roundHalfEven(accountRoi, 1),
-        comparison: {
-          available: previousAccountPosition !== null,
-          previous_position: previousAccountPosition === null ? null : roundHalfEven(previousAccountPosition),
-          amount_delta: previousAccountPosition === null
-            ? null : roundHalfEven(flowAdjustedAccountPosition - previousAccountPosition),
-          percent_delta: previousAccountPosition === null || previousAccountPosition === 0
-            ? null : roundHalfEven((flowAdjustedAccountPosition - previousAccountPosition) / previousAccountPosition * 100, 1),
-          previous_roi_percent: previousAccountRoi === null ? null : roundHalfEven(previousAccountRoi, 1),
-          roi_delta_percent: previousAccountRoi === null
-            ? null : roundHalfEven(accountRoi - previousAccountRoi, 1)
-        }
-      };
-    });
+    const investmentAccounts: InvestmentAccountAnalysis[] = investments.map((account) => ({
+      account_key: account.account_key,
+      name: account.name ?? account.account_key,
+      principal: account.principal,
+      market_value: account.market_value,
+      cash_balance: account.cash_balance,
+      position: roundHalfEven(account.market_value + account.cash_balance)
+    }));
+    const priorCashSaved = Boolean(previous && db.prepare("SELECT 1 FROM cash_account_balances WHERE month=?").get(previousValue ?? ""));
+    const comparableCash = priorCashSaved && Boolean(db.prepare("SELECT 1 FROM cash_account_balances WHERE month=?").get(month));
     const comparison = [...new Set([
       ...Object.keys(monthly.category_summary),
       ...Object.keys(previousMonthly.category_summary)
@@ -591,14 +525,14 @@ export class AnalysisReadModel {
       },
       investment_accounts: investmentAccounts,
       reconciliation: {
-        available: row.theoretical_expense !== null,
+        available: comparableCash && row.theoretical_expense !== null,
         actual: {
           all_out: monthly.all_out,
           daifu: monthly.total_daifu,
           net_expense: monthly.total_expense
         },
         theoretical: {
-          previous_cash: previous?.cash ?? null,
+          previous_cash: priorCashSaved ? previous?.cash ?? null : null,
           income: row.total_income,
           debt_change: row.debt_change,
           cash: row.cash,
@@ -606,9 +540,9 @@ export class AnalysisReadModel {
           withdraw: row.total_withdraw,
           net_expense: row.theoretical_expense
         },
-        discrepancy: row.discrepancy,
+        discrepancy: comparableCash ? row.discrepancy : null,
         explanation: explainReconciliation(
-          row.discrepancy,
+          comparableCash ? row.discrepancy : null,
           this.context.reconciliationTolerance
         )
       },

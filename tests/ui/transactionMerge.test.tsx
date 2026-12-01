@@ -78,16 +78,6 @@ describe("merge summary interactions", () => {
     fireEvent.click(screen.getByRole("button", { name: "合并到流水草稿" }));
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1)); expect(confirm).toHaveBeenCalledTimes(1);
   });
-  it("offers a single-transaction amount without enabling it automatically", async () => {
-    const confirm = vi.fn().mockResolvedValue(undefined);
-    render(<RuleCreationContent initial={{ ...rule, match_amount_minor: null }} categories={categories} suggestedAmount={1990} onConfirm={confirm} onClose={vi.fn()} />);
-    fireEvent.change(screen.getByRole("combobox", { name: "金额条件方式" }), { target: { value: "eq" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "金额条件" }), { target: { value: "19.999" } });
-    fireEvent.click(screen.getByRole("button", { name: "确认保存规则" })); expect(confirm).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "使用当前单笔金额 19.90" }));
-    fireEvent.click(screen.getByRole("button", { name: "确认保存规则" }));
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ match_amount_minor: 1990 })));
-  });
   it("renders the merge confirmation in English", () => {
     setTestLanguage("en");
     const result = previewTransactionMerge({ month: "2026-10", rows, group_by: "product", groups: [{ transaction_keys: ["id:1", "id:2"] }], expected_revision: 1 });
@@ -130,10 +120,10 @@ it("explains conflicting conditions and keeps the new rule blocked until its con
   const confirm = vi.fn().mockResolvedValue(undefined);
   render(<RuleCreationContent initial={{ ...rule, id: undefined, match_amount_minor: null }}
     rules={[existing]} categories={categories} onConfirm={confirm} onClose={vi.fn()} />);
-  expect(screen.getByRole("alert").textContent).toContain("与规则#22冲突，会员 · 不限交易对手 · 不限金额，已归类到「订阅服务」。");
+  expect(screen.getByRole("alert").textContent).toContain("与规则 #22 冲突，已归类到「订阅服务」。");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "确认保存规则" }).disabled).toBe(true);
   expect(screen.queryByRole("button", { name: "编辑规则 #22" })).toBeNull();
-  fireEvent.change(screen.getByRole("textbox", { name: "商品" }), { target: { value: "另一会员" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "关键词" }), { target: { value: "另一会员" } });
   expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "确认保存规则" }));
   await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ product: "另一会员" })));

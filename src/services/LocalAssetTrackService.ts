@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { AssetTrackRepository } from "../database/AssetTrackRepository";
 import { DatabaseManager } from "../database/DatabaseManager";
 import { CURRENT_SCHEMA_VERSION } from "../database/schema";
-import { inspectCsv, previewCsv } from "../domain/csv";
+import { inspectCsv, previewCsv, readStandardStatement } from "../domain/csv";
 import {
   previewTransactionOperation as buildTransactionOperationPreview,
   validateTransactionOperationRequest
@@ -45,13 +45,14 @@ import type {
 } from "../types/csv";
 import type {
   CurrentAsset,
+  DebtEdit,
   FixedAsset,
   MonthSectionSaveRequest,
   MonthOverview,
   MonthWorkspace
 } from "../types/month";
 import type {
-  Transaction
+  Transaction, TransactionEdit
 } from "../types/transactions";
 import type { AnalysisRuntimeSettings } from "../types/settings";
 import type {
@@ -92,6 +93,29 @@ export class LocalAssetTrackService implements AssetTrackService {
 
   private ready(): void {
     this.repository.initialize();
+  }
+
+  async importStatement(_month: string, filename: string, content: ArrayBuffer, allowExisting = false) {
+    this.ready();
+    const buffer = Buffer.from(content);
+    const rows = readStandardStatement(filename, buffer);
+    const fileMonth = rows[0].date.slice(0, 7);
+    return this.repository.importStatement(fileMonth, { filename, rows, allowExisting,
+      digest: createHash("sha256").update(buffer).digest("hex"), content: buffer.toString("base64") });
+  }
+
+  async statementFile(id: number) {
+    this.ready();
+    return this.repository.statementFile(id);
+  }
+
+  async statementRuleSource(id: number, sourceRow: number) {
+    const source = await this.statementFile(id);
+    if (!source) return null;
+    const row = readStandardStatement(source.filename, Buffer.from(source.content, "base64"))
+      .find(entry => entry.row === sourceRow);
+    return row ? { product: row.product, counterparty: row.counterparty, amount: row.amount,
+      unified_product_name: row.project || null } : null;
   }
 
   updateRuntimeSettings(settings: AnalysisRuntimeSettings): void {
@@ -187,6 +211,16 @@ export class LocalAssetTrackService implements AssetTrackService {
   ): Promise<MonthWorkspace> {
     this.ready();
     return this.repository.saveMonthSection(month, payload);
+  }
+
+  async editTransaction(month: string, revision: number, edit: TransactionEdit): Promise<MonthWorkspace> {
+    this.ready();
+    return this.repository.editTransaction(month, revision, edit);
+  }
+
+  async editDebt(month: string, revision: number, debtRevision: number, edit: DebtEdit): Promise<MonthWorkspace> {
+    this.ready();
+    return this.repository.editDebt(month, revision, debtRevision, edit);
   }
 
   async validateTransactions(
@@ -377,6 +411,11 @@ export class LocalAssetTrackService implements AssetTrackService {
   async ruleImpactPreview(rule: import("../domain/rules").RuleRow): Promise<RuleImpactPreview> {
     this.ready();
     return this.repository.ruleImpactPreview(rule);
+  }
+
+  async ruleSampleRows(month: string): Promise<readonly Transaction[]> {
+    this.ready();
+    return this.repository.ruleSampleRows(month);
   }
 
   async ruleWorkspaceAnalytics(

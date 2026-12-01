@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AssetTrack · 编辑匹配规则样稿</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #1d2027; --dialog: #252933; --card: #22262f; --fill: #303541;
+      --line: #3d4350; --text: #e9eaf1; --muted: #abb0bf; --accent: #c2a7ff;
+      --primary: #713bd0; --error: #ffb6a7; --radius: 10px;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    button:disabled { opacity: .46; cursor: default; }
+    .action { padding: 7px 14px; background: var(--fill); border: 1px solid var(--line); border-radius: 7px; }
+    .action:not(:disabled):hover { background: #3c4250; }
+    .action.primary { background: var(--primary); border-color: transparent; color: #fff; }
+    .action.primary:not(:disabled):hover { background: #824be1; }
+    dialog {
+      width: min(788px, calc(100% - 32px)); max-height: calc(100dvh - 36px); padding: 0;
+      background: var(--dialog); color: var(--text); border: 1px solid var(--line);
+      border-radius: 15px; box-shadow: 0 24px 80px #111219aa;
+    }
+    dialog::backdrop { background: #10121aba; }
+    header, footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 22px; }
+    header { border-bottom: 1px solid var(--line); }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 19px; font-weight: 680; }
+    .close {
+      display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+      border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 22px;
+    }
+    .close:hover { background: var(--fill); color: var(--text); }
+    .columns {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px; padding: 18px 22px;
+    }
+    .column { min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 14px;
+      border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+    h2 { font-size: 15px; font-weight: 650; color: var(--accent); }
+    label, .field-title { min-width: 0; font-weight: 600; }
+    .field { display: grid; align-content: start; gap: 5px; }
+    .subtle { color: var(--muted); font-size: 12px; font-weight: 400; }
+    .field-line, .amount-title, .preview-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .field-line { justify-content: flex-start; }
+    .keyword-area, .name-area { min-height: 110px; }
+    .name-area .subtle { margin-top: 2px; }
+    select, input:not([type="checkbox"]), textarea {
+      min-width: 0; width: 100%; padding: 7px 9px; border: 1px solid var(--line);
+      border-radius: 6px; background: var(--fill);
+    }
+    select, input:not([type="checkbox"]) { height: 35px; }
+    input::placeholder, textarea::placeholder { color: var(--muted); }
+    textarea { height: 55px; line-height: 1.45; resize: vertical; min-height: 55px; }
+    textarea[aria-invalid="true"] { border-color: var(--error); }
+    .field-error { color: var(--error); font-size: 12px; }
+    .help { position: relative; }
+    .help summary {
+      list-style: none; cursor: pointer; width: 19px; height: 19px; display: grid; place-items: center;
+      border: 1px solid #6d7382; color: var(--muted); border-radius: 50%; font-size: 12px; font-weight: 650;
+    }
+    .help summary::-webkit-details-marker { display: none; }
+    .help[open] summary, .help summary:hover { color: var(--accent); border-color: var(--accent); }
+    .help-panel {
+      position: absolute; z-index: 2; inset: 26px auto auto -66px; width: min(292px, calc(100vw - 42px));
+      padding: 10px 11px; background: #303543; border: 1px solid #555e70;
+      border-radius: 7px; box-shadow: 0 8px 24px #161923b0; font-size: 12px;
+    }
+    .help-panel p + p { margin-top: 6px; }
+    code { color: #e1d2ff; overflow-wrap: anywhere; }
+    .amount, .preview { padding-top: 12px; border-top: 1px solid var(--line); }
+    .amount-title label { display: flex; align-items: center; gap: 7px; }
+    input[type="checkbox"] { margin: 0; accent-color: var(--primary); }
+    .amount-body { min-height: 104px; }
+    .amount-controls { display: grid; gap: 8px; margin-top: 7px; }
+    .mode {
+      display: inline-flex; width: max-content; gap: 2px; padding: 2px;
+      border: 1px solid var(--line); border-radius: 7px; background: var(--dialog);
+    }
+    .mode button { border: 0; border-radius: 4px; background: transparent; padding: 3px 10px; color: var(--muted); }
+    .mode button[aria-pressed="true"] { background: #43345c; color: #eee2ff; }
+    .range { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 7px; }
+    .single { max-width: 158px; }
+    .preview-title p { font-weight: 600; }
+    .preview-count { color: var(--accent); font-size: 12px; white-space: nowrap; }
+    .samples { list-style: none; padding: 3px 0 0; margin: 0; }
+    .samples li {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 5px 0; border-bottom: 1px solid #363b48; font-size: 13px;
+    }
+    .samples li:last-child { border-bottom: 0; }
+    .samples li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+    .samples .money { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .preview-empty { margin-top: 9px; }
+    footer { border-top: 1px solid var(--line); }
+    .actions { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
+    .conflict { margin: 0 22px 14px; padding: 8px 10px; border-left: 2px solid #d98170;
+      color: var(--error); background: #433234; border-radius: 4px; font-size: 13px; }
+    #notice { position: fixed; bottom: 20px; right: 20px; padding: 8px 12px; border-radius: 7px; background: var(--fill); }
+    #notice:empty, [hidden] { display: none !important; }
+    @media (max-width: 625px) {
+      .columns { grid-template-columns: 1fr; gap: 10px; padding: 13px; }
+      .keyword-area, .name-area, .amount-body { min-height: 0; }
+      .column { gap: 12px; }
+      header, footer { padding: 12px 13px; }
+      .conflict { margin: 0 13px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <button type="button" class="action primary" id="reopen">打开编辑规则</button>
+  <p role="status" id="notice"></p>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <header>
+      <h1 id="editor-title">编辑匹配规则</h1>
+      <button type="button" class="close" aria-label="关闭" id="close">×</button>
+    </header>
+    <form id="form" novalidate>
+      <div class="columns">
+        <section class="column" aria-labelledby="conditions-title">
+          <h2 id="conditions-title">匹配条件</h2>
+          <div class="field">
+            <label for="type">收支类型</label>
+            <select id="type"><option>支出</option><option>收入</option><option>代付</option></select>
+          </div>
+          <div class="field keyword-area">
+            <div class="field-line">
+              <label for="keyword">关键词</label>
+              <details class="help">
+                <summary aria-label="关键词写法说明">?</summary>
+                <div class="help-panel">
+                  <p><code>瑞幸 OR 蜜雪冰城</code> 命中任一词。</p>
+                  <p><code>(瑞幸 OR 蜜雪冰城) AND NOT 储值</code> 排除储值流水。</p>
+                  <p><code>商品:"午餐" AND 交易对方:"街角食堂"</code> 指定匹配字段。</p>
+                  <p class="subtle">最多一层括号、8 个词。</p>
+                </div>
+              </details>
+            </div>
+            <textarea id="keyword" spellcheck="false" aria-describedby="keyword-error">(瑞幸 OR 蜜雪冰城) AND NOT 储值</textarea>
+            <span class="field-error" id="keyword-error" role="status" hidden></span>
+          </div>
+          <div class="amount">
+            <div class="amount-title">
+              <label><input id="limit" type="checkbox" checked>限制金额</label>
+              <span class="subtle" id="amount-label"></span>
+            </div>
+            <div class="amount-body">
+              <div class="amount-controls" id="amount-controls">
+                <div class="mode" aria-label="金额条件">
+                  <button type="button" data-mode="range" aria-pressed="true">区间</button>
+                  <button type="button" data-mode="single" aria-pressed="false">单值</button>
+                </div>
+                <div class="range" id="range">
+                  <input id="min" type="number" min="0" step="0.01" value="2.00" placeholder="下限（可空）" aria-label="下限">
+                  <span class="subtle" aria-hidden="true">—</span>
+                  <input id="max" type="number" min="0" step="0.01" value="50.00" placeholder="上限（可空）" aria-label="上限">
+                </div>
+                <input class="single" id="exact" type="number" min="0" step="0.01" placeholder="输入金额" aria-label="单值金额" hidden>
+                <span class="field-error" id="amount-error" role="status" hidden></span>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="column" aria-labelledby="result-title">
+          <h2 id="result-title">分类结果</h2>
+          <div class="field">
+            <label for="category">目标分类</label>
+            <select id="category"></select>
+          </div>
+          <div class="field name-area">
+            <label for="unified">统一商品名 <span class="subtle">选填</span></label>
+            <input id="unified" value="奶茶咖啡">
+            <span class="subtle">填入后，同月匹配流水按此名称汇总。</span>
+          </div>
+          <div class="preview">
+            <div class="preview-title">
+              <p>本月命中</p>
+              <span class="preview-count" id="count" role="status"></span>
+            </div>
+            <ul class="samples" id="samples"></ul>
+            <p class="subtle preview-empty" id="empty" hidden></p>
+          </div>
+        </section>
+      </div>
+      <p class="conflict" id="conflict" role="alert" hidden></p>
+      <footer>
+        <div class="actions">
+          <button class="action" id="cancel" type="button">取消</button>
+          <button class="action primary" id="save" type="submit">保存规则</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+  <script>
+    const get = id => document.getElementById(id);
+    const editor = get('editor');
+    const form = get('form');
+    const categoryOptions = { 支出: ['餐饮改善', '餐饮基础', '购物', '交通通勤'], 收入: ['工资', '其他收入'] };
+    const monthRows = [
+      { type: '支出', product: '冰拿铁', party: '瑞幸咖啡', cents: 1990 },
+      { type: '支出', product: '柠檬水', party: '蜜雪冰城', cents: 400 },
+      { type: '支出', product: '热美式', party: '瑞幸咖啡', cents: 1590 },
+      { type: '支出', product: '储值券', party: '瑞幸咖啡', cents: 5000 },
+      { type: '支出', product: '工作日午餐', party: '街角食堂', cents: 1800 },
+      { type: '收入', product: '工资', party: '示例单位', cents: 600000 },
+      { type: '代付', product: '聚餐回款', party: '朋友', cents: 2500 }
+    ];
+    const money = cents => '¥' + (cents / 100).toFixed(2);
+    const fold = text => text.normalize('NFKC').trim().toLowerCase();
+    const fail = message => { throw new Error(message); };
+
+    // This parser only runs against the sample rows in this file.
+    function expression(input) {
+      const normalized = input.trim().replace(/[（）]/g, token => token === '（' ? '(' : ')');
+      const tokens = normalized.match(/(?:商品|交易对方)[:：](?:"[^"]*"|[^\s()"]+)|"[^"]*"|[()]|[^\s()"]+|"/gu) ?? [];
+      let index = 0;
+      let terms = 0;
+      const peek = () => tokens[index]?.toUpperCase();
+      const take = word => {
+        if (peek() !== word) return false;
+        index += 1;
+        return true;
+      };
+      function word() {
+        const token = tokens[index];
+        if (!token || ['AND', 'OR', 'NOT', '(', ')', '"'].includes(peek())) fail('这里需要一个关键词。');
+        index += 1;
+        terms += 1;
+        if (terms > 8) fail('匹配式最多包含 8 个词。');
+        if (/^(商品|交易对方)[:：]$/u.test(token)) fail('请在字段名后填写关键词。');
+        const selected = /^(商品|交易对方)[:：](.+)$/u.exec(token);
+        const needle = fold((selected?.[2] ?? token).replace(/^"|"$/gu, ''));
+        if (!needle) fail('关键词不能为空。');
+        return row => (selected?.[1] === '商品' ? [row.product] : selected?.[1] === '交易对方' ? [row.party] : [row.product, row.party])
+          .some(value => fold(value).includes(needle));
+      }
+      function atom(depth) {
+        if (!take('(')) return word();
+        if (depth > 0) fail('括号最多使用一层。');
+        const nested = clauses(depth + 1);
+        if (!take(')')) fail('缺少右括号。');
+        return nested;
+      }
+      function chain(depth) {
+        const predicates = [{ test: atom(depth), exclude: false }];
+        while (take('AND')) {
+          const exclude = take('NOT');
+          predicates.push({ test: exclude ? word() : atom(depth), exclude });
+        }
+        return row => predicates.every(({ test, exclude }) => test(row) !== exclude);
+      }
+      function clauses(depth) {
+        const branches = [chain(depth)];
+        while (take('OR')) branches.push(chain(depth));
+        return row => branches.some(test => test(row));
+      }
+      if (!tokens.length) fail('请输入关键词。');
+      const test = clauses(0);
+      if (index < tokens.length) fail('请在关键词之间使用 AND 或 OR。');
+      return test;
+    }
+
+    let mode = 'range';
+    let saved = snapshot();
+    let noticeTimer;
+
+    function snapshot() {
+      return {
+        type: get('type').value, category: get('category').value || '餐饮改善',
+        keyword: get('keyword').value, unified: get('unified').value, limit: get('limit').checked,
+        min: get('min').value, max: get('max').value, exact: get('exact').value, mode
+      };
+    }
+    function updateCategories(selected = '') {
+      const categories = categoryOptions[get('type').value === '收入' ? '收入' : '支出'];
+      get('category').replaceChildren(...categories.map(label => new Option(label, label)));
+      if (categories.includes(selected)) get('category').value = selected;
+    }
+    function amount() {
+      const read = id => {
+        const field = get(id);
+        if (!field.checkValidity()) fail('请输入最多两位小数的非负金额。');
+        return field.value === '' ? null : Math.round(Number(field.value) * 100);
+      };
+      if (!get('limit').checked) return { min: null, max: null, label: '不限金额' };
+      if (mode === 'single') {
+        const exact = read('exact');
+        if (exact === null) fail('请填写单值金额。');
+        return { min: exact, max: exact, label: '= ' + money(exact) };
+      }
+      const min = read('min');
+      const max = read('max');
+      if (min !== null && max !== null && min > max) fail('下限不能大于上限。');
+      const label = min !== null && max !== null ? money(min) + '–' + money(max)
+        : min !== null ? '≥ ' + money(min) : max !== null ? '≤ ' + money(max) : '不限金额';
+      return { min, max, label };
+    }
+    function setMessage(id, message) {
+      get(id).hidden = !message;
+      get(id).textContent = message;
+    }
+    function draw() {
+      get('amount-controls').hidden = !get('limit').checked;
+      get('range').hidden = mode !== 'range';
+      get('exact').hidden = mode !== 'single';
+      for (const button of document.querySelectorAll('[data-mode]')) {
+        button.setAttribute('aria-pressed', button.dataset.mode === mode);
+      }
+      let test;
+      let interval;
+      let keywordError = '';
+      let amountError = '';
+      try { test = expression(get('keyword').value); } catch (error) { keywordError = error.message; }
+      try { interval = amount(); } catch (error) { amountError = error.message; }
+      get('keyword').setAttribute('aria-invalid', Boolean(keywordError));
+      setMessage('keyword-error', keywordError);
+      setMessage('amount-error', amountError);
+      get('amount-label').textContent = interval?.label ?? '';
+      const ready = Boolean(test && interval);
+      const matches = ready ? monthRows.filter(row => row.type === get('type').value && test(row)
+        && (interval.min === null || row.cents >= interval.min) && (interval.max === null || row.cents <= interval.max)) : [];
+      get('count').textContent = ready ? matches.length + ' 笔' : '—';
+      setMessage('empty', matches.length ? '' : ready ? '没有符合条件的示例流水。' : '补齐有效条件后显示预览。');
+      const samples = matches.slice(0, 3).map(row => {
+        const item = document.createElement('li');
+        const label = document.createElement('span');
+        const price = document.createElement('span');
+        label.append(row.product + ' ', Object.assign(document.createElement('span'), { className: 'subtle', textContent: '· ' + row.party }));
+        price.className = 'money';
+        price.textContent = money(row.cents);
+        item.append(label, price);
+        return item;
+      });
+      get('samples').replaceChildren(...samples);
+      const conflict = ready && get('type').value === '支出' && get('category').value !== '餐饮基础'
+        && fold(get('keyword').value) === '工作日午餐' && (interval.min === null || interval.min <= 1000)
+        && (interval.max === null || interval.max >= 200) && interval.min !== interval.max;
+      setMessage('conflict', conflict
+        ? '与规则 #60 冲突，「工作日午餐」在 ' + money(Math.max(200, interval.min ?? 200)) + '–'
+          + money(Math.min(1000, interval.max ?? 1000)) + ' 已归类到「餐饮基础」。' : '');
+      get('save').disabled = !ready || conflict;
+    }
+    function open() {
+      get('type').value = saved.type;
+      updateCategories(saved.category);
+      for (const field of ['keyword', 'unified', 'min', 'max', 'exact']) get(field).value = saved[field];
+      get('limit').checked = saved.limit;
+      mode = saved.mode;
+      draw();
+      editor.showModal();
+    }
+    get('reopen').addEventListener('click', open);
+    for (const id of ['cancel', 'close']) get(id).addEventListener('click', () => editor.close());
+    for (const button of document.querySelectorAll('[data-mode]')) button.addEventListener('click', () => {
+      mode = button.dataset.mode;
+      draw();
+    });
+    get('type').addEventListener('change', () => { updateCategories(); draw(); });
+    form.addEventListener('input', draw);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (get('save').disabled) return;
+      saved = snapshot();
+      editor.close();
+      get('notice').textContent = '样稿规则已保存';
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { get('notice').textContent = ''; }, 2200);
+    });
+    open();
+  </script>
+</body>
+</html>

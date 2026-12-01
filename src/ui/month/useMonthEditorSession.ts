@@ -10,6 +10,7 @@ import {
   type SetStateAction
 } from "react";
 import { Notice } from "obsidian";
+import { AssetTrackError } from "../../application/errors";
 import type {
   CategoryDefinition
 } from "../../types/configuration";
@@ -74,6 +75,7 @@ export interface MonthEditorSession {
   pendingOperationLogsRef: MutableRefObject<PendingOperationLog[]>;
   transactionResetVersion: number;
   load: () => Promise<void>;
+  commitLedgerRecord: (write: () => Promise<MonthWorkspace>) => Promise<void>;
   mark: (
     next: MonthWorkspace,
     section: MonthSection,
@@ -132,6 +134,7 @@ export function useMonthEditorSession({
   const skipNextDataVersion = useRef(false);
   const validationSequence = useRef(0);
   const requestSequence = useRef(0);
+  const ledgerWritePending = useRef(false);
   const draftGeneration = useRef(0);
   const mounted = useRef(true);
   const restoredDraft = useRef(
@@ -340,6 +343,39 @@ export function useMonthEditorSession({
       ));
     }
   }, [onSaved]);
+
+  const commitLedgerRecord = useCallback(async (write: () => Promise<MonthWorkspace>): Promise<void> => {
+    if (dirtySectionsRef.current.length) {
+      throw new Error(t("请先处理本月未保存的草稿。", "Resolve the unsaved month draft first."));
+    }
+    if (ledgerWritePending.current) throw new Error(t("上一笔正在保存，请稍后再试。", "A record is saving. Try again after it completes."));
+    ledgerWritePending.current = true;
+    const sequence = ++requestSequence.current;
+    const generation = draftGeneration.current;
+    validationSequence.current += 1;
+    setState({ kind: "pending", message: t("正在保存…", "Saving…") });
+    try {
+      const saved = await write();
+      if (mounted.current && sequence === requestSequence.current && generation === draftGeneration.current) {
+        dispatchDraft({ type: "reset", workspace: clone(saved) });
+        draftGeneration.current += 1;
+        setIssues([]);
+        skipNextDataVersion.current = true;
+      }
+      await refreshAfterSave();
+    } catch (error) {
+      if (error instanceof AssetTrackError && error.code === "revision_conflict"
+        && mounted.current && sequence === requestSequence.current && !dirtySectionsRef.current.length) {
+        await load();
+        throw new Error(t("其他窗口已更新数据。请关闭并重新打开这笔记录后再编辑。",
+          "Another window changed the data. Close and reopen this record to edit the latest version."));
+      }
+      throw error;
+    } finally {
+      ledgerWritePending.current = false;
+      if (mounted.current && sequence === requestSequence.current) setState({ kind: "idle" });
+    }
+  }, [load, refreshAfterSave]);
 
   const reloadCurrentSection = useCallback(async () => {
     if (!draft || !activeSection) {
@@ -737,6 +773,7 @@ export function useMonthEditorSession({
     pendingOperationLogsRef,
     transactionResetVersion,
     load,
+    commitLedgerRecord,
     mark,
     reloadCurrentSection,
     save,

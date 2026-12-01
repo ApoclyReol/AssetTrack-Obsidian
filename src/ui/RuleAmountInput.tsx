@@ -10,10 +10,12 @@ export function parseRuleAmount(value: string): number | null {
   return Number.isSafeInteger(minor) ? minor : -2;
 }
 
-export function RuleAmountInput({ value, onChange, label }: {
+export function RuleAmountInput({ value, onChange, label, disabled, placeholder }: {
   value?: number | null;
   onChange: (value: number | null) => void;
   label: string;
+  disabled?: boolean;
+  placeholder?: string;
 }) {
   const [text, setText] = useState(value == null || value < 0 ? "" : (value / 100).toFixed(2));
   useEffect(() => {
@@ -22,8 +24,8 @@ export function RuleAmountInput({ value, onChange, label }: {
   }, [value, text]);
   const invalid = parseRuleAmount(text) === -2;
   return <span>
-    <input aria-label={label} aria-invalid={invalid} inputMode="decimal"
-      placeholder={t("不限金额", "Any amount")} value={text}
+    <input aria-label={label} aria-invalid={invalid} inputMode="decimal" disabled={disabled}
+      placeholder={placeholder ?? t("不限金额", "Any amount")} value={text}
       onChange={(event) => { setText(event.target.value); onChange(parseRuleAmount(event.target.value)); }} />
     {invalid && <small role="alert">{t("请输入非负金额，最多两位小数。", "Enter a non-negative amount with up to two decimal places.")}</small>}
   </span>;

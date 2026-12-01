@@ -218,6 +218,7 @@ function operationAuditFields(row: Transaction): Record<string, unknown> {
     account_key: row.account_key ?? null,
     counterparty: row.counterparty ?? "",
     product: row.product,
+    unified_product_name: row.unified_product_name ?? null,
     source: row.source ?? "",
     category_key: row.category_key ?? null,
     category: row.category,

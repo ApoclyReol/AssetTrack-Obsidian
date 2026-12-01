@@ -318,64 +318,19 @@ it("saves category definitions and rules through separate revisions", async () =
     }])).rejects.toMatchObject({ code: "rule.category_type_mismatch" });
   });
 
-  it("rejects a cross-category rewrite chain made only of new rules", async () => {
+  it("matches original transaction fields without rematching a unified item name", async () => {
     const { repository } = fixture();
     const food = categoryKey("餐饮基础");
     const other = categoryKey("其他支出");
-    await expect(repository.saveRules(
-      repository.rules().revision,
-      [{
-        transaction_type: "支出" as const,
-        match_scope: "merchant_product" as const,
-        counterparty: "咖啡店",
-        product: "拿铁",
-        category_key: food,
-        category: "餐饮基础",
-        rewrite_product: "咖啡"
-      }, {
-        transaction_type: "支出" as const,
-        match_scope: "product" as const,
-        counterparty: "",
-        product: "咖啡",
-        category_key: other,
-        category: "其他支出"
-      }]
-    )).rejects.toMatchObject({ code: "rule.rewrite_chain" });
-  });
-
-it("allows same-category rewrite chains but rejects different-category targets", async () => {
-    const { repository } = fixture();
-    const food = categoryKey("餐饮基础");
-    const other = categoryKey("其他支出");
-    const source = {
-      transaction_type: "支出" as const,
-      match_scope: "merchant_product" as const,
-      counterparty: "咖啡店",
-      product: "拿铁",
-      category_key: food,
-      category: "餐饮基础",
-      rewrite_product: "咖啡"
-    };
-    const sameCategoryTarget = {
-      transaction_type: "支出" as const,
-      match_scope: "product" as const,
-      counterparty: "",
-      product: "咖啡",
-      category_key: food,
-      category: "餐饮基础"
-    };
-    const saved = await repository.saveRules(
-      repository.rules().revision,
-      [source, sameCategoryTarget]
-    );
+    const saved = await repository.saveRules(repository.rules().revision, [
+      { transaction_type: "支出", keyword: '商品:"拿铁" AND 交易对方:"咖啡店"', product: "拿铁", category_key: food, rewrite_product: "统一饮品" },
+      { transaction_type: "支出", keyword: "统一饮品", product: "统一饮品", category_key: other }
+    ]);
     expect(saved.rows).toHaveLength(2);
-
-    await expect(repository.saveRules(
-      saved.revision,
-      saved.rows.map((rule) => rule.product === "咖啡"
-        ? { ...rule, category_key: other, category: "其他支出" }
-        : rule)
-    )).rejects.toMatchObject({ code: "rule.rewrite_chain" });
+    const original = { type: "支出", product: "拿铁大杯", counterparty: "示例咖啡店", transaction_date: "2026-01-10", amount: 20, category: "" };
+    const first = repository.rulesPreview("2026-01", [original]).proposed_rows;
+    expect(first[0]).toMatchObject({ product: original.product, category_key: food, unified_product_name: "统一饮品" });
+    expect(repository.rulesPreview("2026-01", first).proposed_rows[0]).toMatchObject({ category_key: food });
   });
 
   it("keeps an account referenced only by investment transactions as inactive", async () => {

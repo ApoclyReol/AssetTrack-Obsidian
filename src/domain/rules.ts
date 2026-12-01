@@ -14,6 +14,7 @@ import { EMPTY_RULE_AMOUNT, amountRangesOverlap, matchesRuleAmount, ruleAmountBo
 export { amountMinor, matchesRuleAmount } from "./ruleAmounts";
 import { scalarText } from "./text";
 import { rewriteRuleFields } from "./ruleRewrites";
+import { compileKeyword, keywordFields, keywordKey, type KeywordExpression } from "./keywords";
 
 export const RULE_TYPES = new Set<RuleTransactionType>(["支出", "收入", "代付"]);
 export const RULE_SCOPES = new Set<RuleMatchScope>([
@@ -34,7 +35,13 @@ export function normalizeRuleKey(value: unknown): string {
 /** Kept as a compatibility alias for callers that still use product terminology. */
 export const normalizeProductKey = normalizeRuleKey;
 
+/** Project aliases use a whole-name match after normalizing width, case and spacing. */
+export function ruleProjectNameKey(value: unknown): string {
+  return normalizeRuleKey(scalarText(value).normalize("NFKC"));
+}
+
 export interface RuleRow extends RuleAmountFields {
+  keyword?: string;
   id?: number;
   transaction_type: string;
   match_scope?: RuleMatchScope;
@@ -63,6 +70,7 @@ export interface NormalizedRule extends RuleRow {
 export interface RuleDefinitionIssue {
   code:
     | "invalid_amount"
+    | "invalid_keyword"
     | "invalid_rewrite_mode"
     | "invalid_type"
     | "invalid_scope"
@@ -112,7 +120,12 @@ export function ruleMatchLevel(
   return inferRuleScope(rule);
 }
 
-export function ruleConditionKey(rule: Pick<RuleRow, "transaction_type" | "match_scope" | "counterparty" | "product"> & RuleAmountFields): string | null {
+export function ruleConditionKey(rule: Pick<RuleRow, "transaction_type" | "match_scope" | "counterparty" | "product" | "keyword"> & RuleAmountFields): string | null {
+  if (rule.keyword) {
+    const amount = ruleAmountBounds(rule);
+    const key = keywordKey(rule.keyword);
+    return amount && key ? [rule.transaction_type, key, amount.min, amount.max ?? "*"].join("\u0000") : null;
+  }
   const scope = inferRuleScope(rule);
   if (!scope || !RULE_TYPES.has(rule.transaction_type as RuleTransactionType)) return null;
   const counterparty = scope === "merchant" || scope === "merchant_product"
@@ -132,14 +145,15 @@ export function normalizeRuleDefinition(source: Partial<RuleRow>): {
   issues: RuleDefinitionIssue[];
 } {
   const transactionType = scalarText(source.transaction_type).trim();
-  const counterparty = scalarText(source.counterparty).trim();
-  const product = scalarText(source.product).trim();
-  const scope = source.match_scope && RULE_SCOPES.has(source.match_scope)
-    ? source.match_scope
-    : null;
+  const keyword = source.keyword ? compileKeyword(source.keyword) : null;
+  const fields = keyword && "text" in keyword ? keywordFields(keyword.text) : null;
+  const counterparty = fields?.counterparty ?? scalarText(source.counterparty).trim();
+  const product = fields?.product ?? scalarText(source.product).trim();
+  const scope = fields?.match_scope ?? (source.match_scope && RULE_SCOPES.has(source.match_scope) ? source.match_scope : null);
   const rewriteMerchant = scalarText(source.rewrite_merchant).trim();
   const rewriteProduct = scalarText(source.rewrite_product).trim();
   const issues: RuleDefinitionIssue[] = [];
+  if (keyword && "issue" in keyword) issues.push({ code: "invalid_keyword", message: "关键词表达式无效" });
   if (!ruleAmountBounds(source)) {
     issues.push({ code: "invalid_amount", message: "金额条件须使用非负整数分，区间不能为空且上下限须有效" });
   }
@@ -176,6 +190,7 @@ export function normalizeRuleDefinition(source: Partial<RuleRow>): {
   return {
     value: {
       ...source,
+      ...(keyword && "text" in keyword ? { keyword: keyword.text } : {}),
       transaction_type: transactionType as RuleTransactionType,
       match_scope: scope,
       match_amount_minor: source.match_amount_minor ?? null,
@@ -225,8 +240,7 @@ function ruleName(level: RuleMatchLevel): string {
     : level === "product" ? "商品规则" : "交易对手规则";
 }
 
-type MatchableTransaction = Pick<Transaction, "type" | "product"> & {
-  counterparty?: string;
+type MatchableTransaction = Pick<Transaction, "type" | "product" | "counterparty" | "unified_product_name"> & {
   amount?: number;
 };
 
@@ -235,6 +249,8 @@ function ruleTypeForTransaction(type: string): string {
 }
 
 export class RuleMatcher {
+  private readonly keywords = new Map<RuleRow, Extract<KeywordExpression, { text: string }>>();
+  private readonly projects = new Map<string, { rules: RuleRow[]; categories: Set<string>; defaults: RuleRow[] }>();
   private readonly merchantProduct = new Map<string, IndexedRule[]>();
   private readonly product = new Map<string, IndexedRule[]>();
   private readonly merchant = new Map<string, IndexedRule[]>();
@@ -245,6 +261,26 @@ export class RuleMatcher {
       if ((rule.category_active != null && !rule.category_active)) return;
       const id = Number(rule.id);
       if (Number.isFinite(id) && id > 0) this.orderById.set(id, order);
+      if (rule.keyword) {
+        const keyword = compileKeyword(rule.keyword);
+        if ("score" in keyword) {
+          this.keywords.set(rule, keyword);
+          const project = ruleProjectNameKey(rule.rewrite_product);
+          const category = comparable(rule.category_key) || comparable(rule.category);
+          const bounds = ruleAmountBounds(rule);
+          if (project && category && bounds && ruleTypeForTransaction(rule.transaction_type)) {
+            const key = indexKey(rule.transaction_type, "", project);
+            const association = this.projects.get(key) ?? { rules: [], categories: new Set<string>(), defaults: [] };
+            association.rules.push(rule);
+            association.categories.add(category);
+            if (bounds.min === 0 && bounds.max === null && !keyword.branches.some(branch => branch.some(word => word.exclude))) {
+              association.defaults.push(rule);
+            }
+            this.projects.set(key, association);
+          }
+        }
+        return;
+      }
       const scope = inferRuleScope(rule);
       const counterparty = comparable(rule.counterparty);
       const product = comparable(rule.product);
@@ -274,7 +310,7 @@ export class RuleMatcher {
     const counterparty = comparable(row.counterparty);
     const product = comparable(row.product);
     const transactionType = ruleTypeForTransaction(row.type);
-    if (!RULE_TYPES.has(transactionType as RuleTransactionType) || (!counterparty && !product)) return [];
+    if (!transactionType || (!counterparty && !product && !ruleProjectNameKey(row.unified_product_name))) return [];
     const matches = [
       ...(counterparty && product
         ? this.merchantProduct.get(indexKey(transactionType, counterparty, product)) ?? []
@@ -282,8 +318,9 @@ export class RuleMatcher {
       ...(product ? this.product.get(indexKey(transactionType, "", product)) ?? [] : []),
       ...(counterparty ? this.merchant.get(indexKey(transactionType, counterparty, "")) ?? [] : [])
     ];
-    return matches.sort(sortIndexed).map((candidate) => candidate.rule)
-      .filter((rule) => matchesRuleAmount(rule, row.amount));
+    return [...matches.sort(sortIndexed).map((candidate) => candidate.rule),
+      ...[...this.keywords].filter(([rule, expression]) => rule.transaction_type === transactionType && expression.score(row) !== null)
+        .map(([rule]) => rule)].filter((rule) => matchesRuleAmount(rule, row.amount));
   }
 
   resolve(row: Transaction): RuleMatchExplanation {
@@ -296,10 +333,17 @@ export class RuleMatcher {
    * lookup twice for every historical transaction.
    */
   resolveWithMatches(row: Transaction, matches: readonly RuleRow[]): RuleMatchExplanation {
-    const priorities = [...new Set(matches.map(rulePriority))].sort((a, b) => b - a);
+    const ranked = matches.map(rule => {
+      const expression = this.keywords.get(rule);
+      const priority = expression
+        ? (expression.score(row) ?? 0) * 3 + ruleAmountSpecificity(rule)
+        : rulePriority(rule, row);
+      return { rule, priority };
+    });
+    const priorities = [...new Set(ranked.map(({ priority }) => priority))].sort((a, b) => b - a);
     for (const priority of priorities) {
-      const candidates = matches.filter((rule) => rulePriority(rule) === priority);
-      const level = ruleMatchLevel(candidates[0]);
+      const candidates = ranked.filter(item => item.priority === priority).map(item => item.rule);
+      const level = ruleMatchLevel(candidates[0]) ?? (candidates[0].keyword ? "product" : null);
       if (!level) continue;
       const ruleIds = candidates
         .map((candidate) => Number(candidate.id))
@@ -307,6 +351,16 @@ export class RuleMatcher {
       const categories = new Set(candidates.map((candidate) =>
         comparable(candidate.category_key) || comparable(candidate.category)
       ));
+      if (candidates[0].keyword && categories.size === 1) {
+        const names = new Set(candidates.map((rule) => scalarText(rule.rewrite_product).trim()));
+        const selected = candidates[0];
+        return {
+          status: "matched", level, rule_ids: ruleIds, selected_rule_id: selected.id,
+          category_key: selected.category_key, category: selected.category,
+          unified_product_name: names.size === 1 ? [...names][0] || null : null,
+          reason: `关键词 ${selected.keyword}`
+        };
+      }
       if (candidates.length > 1) {
         return {
           status: "conflict",
@@ -318,9 +372,9 @@ export class RuleMatcher {
         };
       }
       const selected = candidates[0];
-      const lowerRuleIds = matches.filter((rule) => rulePriority(rule) < priority)
-        .sort((a, b) => rulePriority(b) - rulePriority(a))
-        .map((rule) => Number(rule.id)).filter((id) => Number.isFinite(id) && id > 0);
+      const lowerRuleIds = ranked.filter(item => item.priority < priority)
+        .sort((a, b) => b.priority - a.priority)
+        .map(({ rule }) => Number(rule.id)).filter((id) => Number.isFinite(id) && id > 0);
       return {
         status: "matched",
         level,
@@ -335,11 +389,28 @@ export class RuleMatcher {
         reason: `${ruleName(level)}确定命中${lowerRuleIds.length ? `，覆盖 ${lowerRuleIds.join("、")} ` : ""}`
       };
     }
-    return {
+    return this.resolveProjectAlias(row) ?? {
       status: "none",
       rule_ids: [],
       selected_rule_id: null,
       reason: "没有匹配规则"
+    };
+  }
+
+  private resolveProjectAlias(row: Transaction): RuleMatchExplanation | null {
+    const name = scalarText(row.unified_product_name).trim() || row.product.trim();
+    const association = this.projects.get(indexKey(row.type, "", ruleProjectNameKey(name)));
+    if (!association) return null;
+    const conflict = association.categories.size > 1;
+    const sources = conflict ? association.rules : association.defaults;
+    const selected = sources[0];
+    if (!selected) return null;
+    const rule_ids = sources.flatMap(rule => rule.id === undefined ? [] : [rule.id]);
+    if (conflict) return { status: "conflict", rule_ids, project_alias: name, reason: `项目「${name}」关联多个分类` };
+    return {
+      status: "matched", rule_ids, selected_rule_id: selected.id, project_alias: name,
+      category_key: selected.category_key, category: selected.category, unified_product_name: selected.rewrite_product?.trim(),
+      reason: `按项目「${name}」补分类`
     };
   }
 }
@@ -408,7 +479,7 @@ export function detectRewriteChains(rules: readonly RuleRow[]): RuleChainIssue[]
   const issues: RuleChainIssue[] = [];
   for (const source of rules) {
     const scope = inferRuleScope(source);
-    if (!scope || (!source.rewrite_merchant && !source.rewrite_product)) continue;
+    if (source.keyword || !scope || (!source.rewrite_merchant && !source.rewrite_product)) continue;
     const sourceBounds = ruleAmountBounds(source);
     if (!sourceBounds) continue;
     const prices = new Set([sourceBounds.min]);
@@ -430,8 +501,8 @@ export function detectRewriteChains(rules: readonly RuleRow[]): RuleChainIssue[]
       };
       const candidates = matcher.matchingRules(row)
         .filter((target) => target !== source && (source.id == null || target.id !== source.id));
-      const max = Math.max(0, ...candidates.map(rulePriority));
-      candidates.filter((target) => rulePriority(target) === max).forEach((target) => {
+      const max = Math.max(0, ...candidates.map(target => rulePriority(target, row)));
+      candidates.filter((target) => rulePriority(target, row) === max).forEach((target) => {
         targets.set(target, (comparable(target.category_key) || comparable(target.category))
           !== (comparable(source.category_key) || comparable(source.category)));
       });
@@ -472,7 +543,9 @@ export function applyRulesWithIssues(
     if (resolution.status !== "matched") return { ...row };
     return {
       ...row,
-      ...rewriteRuleFields(resolution, row),
+      ...(resolution.unified_product_name === undefined
+        ? rewriteRuleFields(resolution, row)
+        : { unified_product_name: row.unified_product_name || resolution.unified_product_name }),
       category_key: resolution.category_key ?? null,
       category: resolution.category ?? ""
     };
@@ -484,7 +557,11 @@ export function applyRules(rows: Transaction[], rules: RuleRow[]): Transaction[]
   return applyRulesWithIssues(rows, rules).proposed_rows;
 }
 
-export function rulePriority(rule: RuleRow): number {
+export function rulePriority(rule: RuleRow, row: Pick<Transaction, "product" | "counterparty" | "unified_product_name">): number {
+  if (rule.keyword) {
+    const expression = compileKeyword(rule.keyword);
+    return ("score" in expression ? expression.score(row) ?? 0 : 0) * 3 + ruleAmountSpecificity(rule);
+  }
   const level = ruleMatchLevel(rule);
   return (ruleAmountSpecificity(rule) * 3) + (level === "merchant_product" ? 3 : level === "product" ? 2 : level === "merchant" ? 1 : 0);
 }
