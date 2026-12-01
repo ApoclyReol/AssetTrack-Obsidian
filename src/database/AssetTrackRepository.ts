@@ -1,3 +1,4 @@
+import { inheritMonthAssetAccounts, monthAssetAccountKeys } from "./monthAssetAccounts";
 import { writeStatement, type StatementImportInput } from "./statementImport";
 import { writeDebtEdit } from "./debtLedger";
 import type { StatementResult } from "../types/statement";
@@ -119,8 +120,8 @@ export class AssetTrackRepository {
       attributeGroups: (db) => this.attributeGroups(db),
       attributeOptions: (db) => this.attributeOptions(db),
       tagDefinitions: (db) => this.tagDefinitions(db),
-      cashAccounts: (db, month) => this.cashAccounts(db, month),
-      investmentAccounts: (db, month) => this.investmentAccounts(db, month)
+      cashAccounts: (db, month) => this.cashAccounts(db, month, false),
+      investmentAccounts: (db, month) => this.investmentAccounts(db, month, false)
     });
     this.ruleHistory = new RuleHistoryReadModel({
       categoryDefinitions: (db) => this.categoryDefinitions(db),
@@ -324,6 +325,7 @@ export class AssetTrackRepository {
         fixed_assets_initialized=excluded.fixed_assets_initialized,
         revision=excluded.revision
     `).run(month, localTimestamp(), initialized, nextRevision);
+    inheritMonthAssetAccounts(db, month);
     return nextRevision;
   }
 
@@ -1089,16 +1091,16 @@ export class AssetTrackRepository {
     });
   }
 
-  private cashAccounts(db: DatabaseSync, month: string): CashAccountBalance[] {
+  private cashAccounts(db: DatabaseSync, month: string, includeRoster = true): CashAccountBalance[] {
     const raw = rows(db.prepare(`
       SELECT d.account_key,d.name AS account,d.is_active,d.sort_order,
              COALESCE(b.balance,0) AS balance
       FROM account_definitions d
       LEFT JOIN cash_account_balances b
         ON b.account_key=d.account_key AND b.month=?
-      WHERE d.account_type='cash' AND (d.is_active=1 OR b.account_key IS NOT NULL)
+      WHERE d.account_type='cash' AND (b.account_key IS NOT NULL OR d.account_key IN (SELECT value FROM json_each(?)))
       ORDER BY d.sort_order,d.name
-    `).all(month));
+    `).all(month, includeRoster ? monthAssetAccountKeys(db, month) : "[]"));
     const total = sum(raw.map((row) => Number(row.balance ?? 0)));
     return raw.map((row) => ({
       account_key: text(row.account_key),
@@ -1111,7 +1113,7 @@ export class AssetTrackRepository {
     }));
   }
 
-  private investmentAccounts(db: DatabaseSync, month: string): InvestmentAccountBalance[] {
+  private investmentAccounts(db: DatabaseSync, month: string, includeRoster = true): InvestmentAccountBalance[] {
     return rows(db.prepare(`
       SELECT d.account_key,d.name,d.is_active,d.sort_order,
              COALESCE(b.principal,0) AS principal,
@@ -1120,9 +1122,9 @@ export class AssetTrackRepository {
       FROM account_definitions d
       LEFT JOIN investment_account_balances b
         ON b.account_key=d.account_key AND b.month=?
-      WHERE d.account_type='investment' AND (d.is_active=1 OR b.account_key IS NOT NULL)
+      WHERE d.account_type='investment' AND (b.account_key IS NOT NULL OR d.account_key IN (SELECT value FROM json_each(?)))
       ORDER BY d.sort_order,d.name
-    `).all(month)).map((row) => ({
+    `).all(month, includeRoster ? monthAssetAccountKeys(db, month) : "[]")).map((row) => ({
       account_key: text(row.account_key),
       name: text(row.name),
       principal: Number(row.principal ?? 0),
@@ -1205,7 +1207,8 @@ export class AssetTrackRepository {
     operationLogs: Array<{
       preview: OperationPreview;
       selection: string[];
-    }> = []
+    }> = [],
+    replaceAccountList = false
   ): Promise<MonthWorkspace> {
     const result = await this.manager.write((db) => {
       const canonicalOperationLogs = this.monthWrites.validateOperationLogs(
@@ -1224,7 +1227,8 @@ export class AssetTrackRepository {
         transactions,
         fixedAssets,
         debts,
-        identityMap
+        identityMap,
+        replaceAccountList
       );
       canonicalOperationLogs.forEach((entry) =>
         this.operations.write(db, entry.preview, entry.selection, identityMap)

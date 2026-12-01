@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 
+import { useState } from "react";
+import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   IssueList,
+  NumberField,
+  number,
   orderedIssues,
   transactionAmount,
   transactionInputValue
@@ -24,6 +28,26 @@ import { setTestLanguage } from "../mocks/obsidian";
 afterEach(() => {
   cleanup();
   setTestLanguage("zh-CN");
+});
+
+it("allows a zero balance to start blank and keeps decimals editable", async () => {
+  const user = userEvent.setup();
+  function AccountBalance() {
+    const [value, setValue] = useState(0);
+    return <><NumberField label="账户余额" value={value} onChange={(next) => setValue(number(next))} />
+      <output aria-label="当前金额">{value}</output></>;
+  }
+  render(<AccountBalance />);
+  const balance = screen.getByRole<HTMLInputElement>("spinbutton", { name: "账户余额" });
+  expect(balance.value).toBe("");
+  await user.type(balance, "0.25");
+  expect(balance.valueAsNumber).toBe(0.25);
+  expect(screen.getByLabelText("当前金额").textContent).toBe("0.25");
+  await user.clear(balance);
+  expect(balance.value).toBe("");
+  await user.tab();
+  expect(balance.value).toBe("");
+  expect(screen.getByLabelText("当前金额").textContent).toBe("0");
 });
 
 const rows: Transaction[] = Array.from({ length: 12 }, (_, index) => ({

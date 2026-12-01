@@ -22,8 +22,7 @@ judgment, check the result, and move on.
 - **Once a month:** replace continuous manual entry with a focused monthly routine.
 - **One financial record:** different bill formats are organized into one local SQLite source of truth.
 - **Checkable results:** asset changes and transaction data help reveal missing or inconsistent records.
-- **Private by default:** no account, no network requests by default, no telemetry, and no cloud classification;
-  the optional AI classifier only contacts an endpoint you explicitly configure.
+- **Private by default:** no account, no telemetry, and local classification.
 
 The guiding idea is simple: the system handles repetitive organization; you keep the final say.
 
@@ -59,7 +58,6 @@ Asset Track is a good fit if you:
 - category and precise product, counterparty, combined, and daifu rules for repeated cleanup;
 - outgoing, incoming, and investment transaction tabs with detail and grouped views;
 - previewed batch edits, income/daifu conversion, and local audit records;
-- optional AI classification that never writes without confirmation;
 - conflict and missing-category review;
 - monthly and annual spending and asset analysis;
 - reconciliation between transactions and asset changes;
@@ -89,10 +87,7 @@ If the community directory is unavailable, download only `main.js`, `manifest.js
 ## Data and privacy
 
 Your financial data stays in the folder you choose inside your vault. Asset Track does not
-require an account or track financial behavior. It does not contact a server unless you
-explicitly configure and use the optional AI classifier; only the selected rows and category
-definitions needed for that request are sent to the endpoint you choose. Backups and restores
-are initiated by you, and disabling or uninstalling the plugin does not delete your database or backups.
+require an account or track financial behavior. Classification runs locally. You initiate backups and restores, and disabling or uninstalling the plugin does not delete your database or backups.
 
 ### About the direct filesystem access warning
 

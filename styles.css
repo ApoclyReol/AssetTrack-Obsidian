@@ -6080,3 +6080,44 @@
   line-height: var(--line-height-tight);
   overflow-wrap: anywhere;
 }
+
+.asset-track-assets-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  align-items: stretch;
+  gap: var(--size-4-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.asset-track-assets-grid > section { min-width: 0; }
+.asset-track-assets-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--size-4-2); }
+.asset-track-assets-heading h3 { margin: 0; }
+.asset-track-assets-table { margin: var(--size-4-3) 0 0; overflow-x: auto; }
+.asset-track-assets-table table { min-width: 14rem; }
+.asset-track-assets-table.is-investment table { min-width: 25rem; }
+.asset-track-assets-table th:first-child { width: 39%; }
+.asset-track-assets-table.is-investment th:first-child { width: 29%; }
+.asset-track-assets-table th:last-child { width: 4.5rem; }
+.asset-track-assets-table input { width: 100%; min-width: 0; }
+.asset-track-assets-table input[type="number"] { max-width: 7.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.asset-track-assets-table label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 850px) {
+  .asset-track-assets-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.asset-track-assets-page { container: asset-track-assets-pane / inline-size; }
+@container asset-track-assets-pane (max-width: 775px) {
+  .asset-track-assets-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.asset-track-settings .asset-track-settings-backup-inline { display: block; padding-inline: 0; }

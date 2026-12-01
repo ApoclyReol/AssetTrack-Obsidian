@@ -12,7 +12,8 @@ export const PREVIOUS_SCHEMA_VERSION = SCHEMA9_VERSION;
 export const SCHEMA12_VERSION = 12;
 export const SCHEMA13_VERSION = 13;
 export const SCHEMA16_VERSION = 16;
-export const CURRENT_SCHEMA_VERSION = 17;
+export const SCHEMA17_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 // Unpublished local builds used these numbers before the release was consolidated.
 const DEVELOPMENT_RANGE_SCHEMA_VERSION = 14;
 const DEVELOPMENT_REWRITE_SCHEMA_VERSION = 15;
@@ -320,6 +321,7 @@ const SCHEMA13_COLUMNS: Record<
 
 export const REQUIRED_COLUMNS: Record<(typeof REQUIRED_TABLES)[number], readonly string[]> = {
   ...SCHEMA13_COLUMNS,
+  month_status: [...SCHEMA13_COLUMNS.month_status, "asset_account_keys", "asset_balances_saved"],
   transactions: [...SCHEMA13_COLUMNS.transactions, "unified_product_name", "import_id", "source_row"],
   debt_manager: [...SCHEMA13_COLUMNS.debt_manager, "import_id", "source_row"],
   auto_rules: ["id", "transaction_type", "keyword", "category_key", "unified_product_name", "min_minor", "max_minor"],
@@ -709,10 +711,12 @@ export function canMigrateSchema(db: DatabaseSync): boolean {
   return canMigrateSchema9(db) || canMigrateSchema10(db) || canMigrateSchema11(db)
     || (version === SCHEMA12_VERSION && hasPreviousRuleLayout(db, POST_SCHEMA11_COLUMNS))
     || (version === SCHEMA13_VERSION && (hasPreviousColumns(db, []) || hasPreviousRuleLayout(db, [...RANGE_COLUMN_NAMES, "rewrite_empty_mode"])))
-    || (version === SCHEMA16_VERSION && REQUIRED_TABLES.every(table => {
-      const columns = tableColumns(db, table);
-      return REQUIRED_COLUMNS[table].every(column => columns.includes(column));
-    }))
+    || ((version === SCHEMA16_VERSION || version === SCHEMA17_VERSION)
+      && !tableColumns(db, "month_status").includes("asset_account_keys")
+      && REQUIRED_TABLES.every((table) => {
+        const columns = tableColumns(db, table);
+        return REQUIRED_COLUMNS[table].every((column) => ["asset_account_keys", "asset_balances_saved"].includes(column) || columns.includes(column));
+      }))
     || (version === DEVELOPMENT_RANGE_SCHEMA_VERSION && hasPreviousRuleLayout(db, ["rewrite_empty_mode"]))
     || (version === DEVELOPMENT_REWRITE_SCHEMA_VERSION && hasPreviousColumns(db, []));
 }
@@ -1623,6 +1627,7 @@ export function migrateSchemaToCurrent(
           const preserved = migrationRowCounts(db);
           const counts = statementMigrationCounts(db);
           const issues = upgradeStatementSchema(db);
+          upgradeMonthAssetAccounts(db);
           validateStatementMigration(db, counts);
           reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
             category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
@@ -1634,6 +1639,18 @@ export function migrateSchemaToCurrent(
           const preserved = migrationRowCounts(db);
           const counts = statementMigrationCounts(db);
           upgradeKeywordExpressions(db);
+          upgradeMonthAssetAccounts(db);
+          validateStatementMigration(db, counts);
+          reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
+            category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
+            preserved_row_counts: { ...preserved, ...counts }, issues: [] });
+          complete = true;
+          break;
+        }
+        case SCHEMA17_VERSION: {
+          const preserved = migrationRowCounts(db);
+          const counts = statementMigrationCounts(db);
+          upgradeMonthAssetAccounts(db);
           validateStatementMigration(db, counts);
           reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
             category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
@@ -1752,7 +1769,6 @@ function upgradeStatementSchema(db: DatabaseSync): SchemaMigrationIssue[] {
     groupedIds.set(key, group);
     insert.run(id, type, keyword, category, scalarText(rule.rewrite_product), minimum, maximum);
   }
-  db.exec(`PRAGMA user_version=${CURRENT_SCHEMA_VERSION}`);
   return [...groupedIds.values()].filter((ids) => ids.length > 1).map((ids) => ({
     code: "duplicate_rule", message: `等价规则 ${ids.join("、")} 已合并，原规则仍在保护备份中。`, rule_ids: ids
   }));
@@ -1768,10 +1784,26 @@ function upgradeKeywordExpressions(db: DatabaseSync): void {
     insert.run(rule.id, rule.transaction_type, convertLegacyKeyword(scalarText(rule.keyword)),
       rule.category_key, rule.unified_product_name, rule.min_minor, rule.max_minor);
   }
-  db.exec(`PRAGMA user_version=${CURRENT_SCHEMA_VERSION}`);
 }
 
-export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION | typeof SCHEMA16_VERSION | typeof CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION): void {
+function upgradeMonthAssetAccounts(db: DatabaseSync): void {
+  db.exec(`
+    ALTER TABLE month_status ADD COLUMN asset_account_keys TEXT;
+    ALTER TABLE month_status ADD COLUMN asset_balances_saved INTEGER NOT NULL DEFAULT 0;
+    WITH balances AS (
+      SELECT month,account_key FROM cash_account_balances
+      UNION ALL SELECT month,account_key FROM investment_account_balances
+    ), rosters AS (
+      SELECT month,json_group_array(account_key) AS keys FROM balances GROUP BY month
+    )
+    UPDATE month_status SET asset_balances_saved=1,
+      asset_account_keys=(SELECT keys FROM rosters WHERE rosters.month=month_status.month)
+    WHERE month IN (SELECT month FROM rosters);
+    PRAGMA user_version=${CURRENT_SCHEMA_VERSION};
+  `);
+}
+
+export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION | typeof SCHEMA16_VERSION | typeof SCHEMA17_VERSION | typeof CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION): void {
   registerSchemaFunctions(db);
   db.exec(`
     CREATE TABLE category_definitions (
@@ -1905,7 +1937,7 @@ export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION 
       locked_at TEXT,
       updated_at TEXT,
       fixed_assets_initialized INTEGER NOT NULL DEFAULT 0,
-      revision INTEGER NOT NULL DEFAULT 0
+      revision INTEGER NOT NULL DEFAULT 0${version === CURRENT_SCHEMA_VERSION ? ", asset_account_keys TEXT, asset_balances_saved INTEGER NOT NULL DEFAULT 0" : ""}
     );
     CREATE INDEX idx_transactions_month ON transactions(month);
     CREATE INDEX idx_transactions_type ON transactions(type);

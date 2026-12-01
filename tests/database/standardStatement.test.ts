@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
-import { createSchema, CURRENT_SCHEMA_VERSION, SCHEMA13_VERSION, SCHEMA16_VERSION, categoryKey } from "../../src/database/schema";
+import { createSchema, CURRENT_SCHEMA_VERSION, SCHEMA13_VERSION, SCHEMA16_VERSION, SCHEMA17_VERSION, categoryKey } from "../../src/database/schema";
 import { LocalAssetTrackService } from "../../src/services/LocalAssetTrackService";
 import { DatabaseManager } from "../../src/database/DatabaseManager";
 import { readStandardStatement } from "../../src/domain/csv";
@@ -205,6 +205,35 @@ describe("standard statement upgrade and import", () => {
         statement("2026-01-04,支出,20,午餐,不同店,,"), true)).rejects.toMatchObject({ code: "statement.row_overlap" });
       expect((await service.month("2026-01")).transactions).toHaveLength(6);
       expect(DatabaseManager.inspect(database).validation?.schema_version).toBe(CURRENT_SCHEMA_VERSION);
+    } finally {
+      manager.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves schema 17 balances and seeds the month created by import", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "asset-track-account-roster-"));
+    const database = join(directory, "accounting_system.db");
+    const legacy = new DatabaseSync(database);
+    createSchema(legacy, SCHEMA17_VERSION);
+    legacy.exec(`
+      INSERT INTO month_status (month,status) VALUES ('2026-01','saved');
+      INSERT INTO cash_account_balances (month,account_key,balance) VALUES ('2026-01','cash-default',820);
+    `);
+    legacy.close();
+    const manager = new DatabaseManager(database);
+    const service = new LocalAssetTrackService(manager, directory, "3.0.0-pre.1");
+    try {
+      expect(DatabaseManager.inspect(database).migration_required).toBe(true);
+      const imported = await service.importStatement("", "三月.csv", statement("2026-03-01,支出,2,早餐,店铺,,"));
+      expect(imported.workspace.cash_accounts[0]).toMatchObject({ account_key: "cash-default", balance: 0 });
+      expect(imported.workspace.investment_accounts).toEqual([]);
+      expect((await service.month("2026-01")).cash_accounts[0].balance).toBe(820);
+      const connection = manager.connection();
+      expect(connection.prepare("SELECT COUNT(*) AS total FROM cash_account_balances WHERE month='2026-03'").get()).toEqual({ total: 0 });
+      expect(connection.prepare("SELECT asset_balances_saved FROM month_status WHERE month='2026-03'").get())
+        .toEqual({ asset_balances_saved: 0 });
+      expect(manager.lastMigrationReport).toMatchObject({ from_version: SCHEMA17_VERSION, to_version: CURRENT_SCHEMA_VERSION });
     } finally {
       manager.close();
       rmSync(directory, { recursive: true, force: true });

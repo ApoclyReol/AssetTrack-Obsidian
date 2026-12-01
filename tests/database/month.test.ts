@@ -103,6 +103,41 @@ describe("month repository", () => {
     expect(month.investment_accounts[0].principal).toBe(10);
   });
 
+  it("changes only the edited month’s account list and inherits it with empty balances", async () => {
+    const { repository, manager } = fixture();
+    const january = await repository.saveMonth("2026-01", 0,
+      [{ account_key: "cash-default", balance: 500 }],
+      [{ account_key: "investment-default", principal: 200, market_value: 220, cash_balance: 10 }], [], []);
+    const march = await repository.createMonth("2026-03");
+    expect(march.cash_accounts[0]).toMatchObject({ account_key: "cash-default", balance: 0 });
+    expect(march.investment_accounts[0]).toMatchObject({ account_key: "investment-default", market_value: 0 });
+    expect(manager.connection().prepare("SELECT count(*) AS total FROM cash_account_balances WHERE month='2026-03'").get())
+      .toEqual({ total: 0 });
+
+    const revised = await repository.saveMonthSection("2026-03", {
+      section: "assets", expected_revision: march.revision, replace_account_list: true,
+      cash_accounts: [{ account_key: "cash-default", account: "新银行卡", balance: 600 }],
+      investment_accounts: []
+    });
+    expect(revised.cash_accounts[0]).toMatchObject({ account: "新银行卡", balance: 600 });
+    expect(revised.investment_accounts).toEqual([]);
+    await expect(repository.getMonth("2026-01")).resolves.toMatchObject({
+      revision: january.revision,
+      cash_accounts: [{ account_key: "cash-default", account: "默认现金账户", balance: 500 }],
+      investment_accounts: [{ account_key: "investment-default", market_value: 220 }]
+    });
+    const april = await repository.createMonth("2026-04");
+    expect(april.cash_accounts[0]).toMatchObject({ account: "新银行卡", balance: 0 });
+    expect(april.investment_accounts).toEqual([]);
+    await repository.saveMonthSection("2026-04", {
+      section: "assets", expected_revision: april.revision, replace_account_list: true,
+      cash_accounts: [], investment_accounts: []
+    });
+    const may = await repository.createMonth("2026-05");
+    expect(may.cash_accounts).toEqual([]);
+    expect(may.investment_accounts).toEqual([]);
+  });
+
   it("rejects unknown month section payloads without bumping the revision", async () => {
     const { repository } = fixture();
     const saved = await repository.saveMonth(

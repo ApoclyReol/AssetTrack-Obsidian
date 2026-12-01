@@ -3,7 +3,7 @@ import { type App } from "obsidian";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { DatabaseMigrationImpact } from "../database/DatabaseManager";
-import { SCHEMA16_VERSION } from "../database/schema";
+import { SCHEMA16_VERSION, SCHEMA17_VERSION } from "../database/schema";
 import { t } from "../i18n";
 
 interface UpgradeOptions {
@@ -14,10 +14,13 @@ interface UpgradeOptions {
 }
 
 export function DatabaseUpgradeContent({ directory, impact, onChoice }: Omit<UpgradeOptions, "app">) {
+  const isAccountsUpgrade = impact.from_schema === SCHEMA17_VERSION;
   const isKeywordUpgrade = impact.from_schema === SCHEMA16_VERSION;
   const docs = "https://github.com/ApoclyReol/AssetTrack-Obsidian/blob/main/docs/product";
   return <div className="asset-track-upgrade-content">
-    <p>{isKeywordUpgrade
+    <p>{isAccountsUpgrade
+      ? t("现金和理财账户改为按月维护。新月份继承上一份已保存的账户清单，余额由你填写。", "Cash and investment accounts are now maintained per month. New months inherit the latest saved account list, ready for new balances.")
+      : isKeywordUpgrade
       ? t("新版关键词规则支持 AND、OR 和 AND NOT。", "Keyword rules now support AND, OR, and AND NOT.")
       : t("3.0 简化了整个月结流程。按月导入标准账单，用关键词分类，按项目查看逐笔流水。借款和还款也可随账单导入。", "3.0 simplifies monthly bookkeeping. Import one standard statement, classify by keyword, and browse individual entries by project. Loan and repayment rows can be imported with the statement.")}</p>
     <p className="asset-track-modal-subtitle">{t(`数据目录：${directory}`, `Data directory: ${directory}`)}</p>
@@ -25,7 +28,9 @@ export function DatabaseUpgradeContent({ directory, impact, onChoice }: Omit<Upg
       <legend>{t("账本与规则会怎样变化", "What changes in your ledger and rules")}</legend>
       <p>{t(`${impact.category_count} 个分类 · ${impact.transaction_count} 笔流水`, `${impact.category_count} categories · ${impact.transaction_count} transactions`)}</p>
       <p>{t("已入账流水的金额、日期、商品、交易对方和分类保持原样。分类属性、标签、账户余额、借款及固定资产会一并保留。", "Saved amounts, dates, items, counterparties, and categories are carried forward unchanged, along with category attributes, tags, account balances, loans, and fixed assets.")}</p>
-      <p>{isKeywordUpgrade
+      <p>{isAccountsUpgrade
+        ? t("历史账户和余额会保留。账户的增减只作用于正在编辑的月份。", "Historical accounts and balances are preserved. Account additions and removals apply to the month being edited.")
+        : isKeywordUpgrade
         ? t("原关键词会转换成新语法，保留金额边界和目标分类。", "Existing keywords are converted to the new syntax with their amount bounds and target categories.")
         : t("旧规则会转换为关键词，保留目标分类、金额边界和组合条件。商品重写迁为项目名，交易对方重写和清空设置保留在旧库备份中。关键词匹配范围可能变化，请在首次导入前检查常用规则。", "Rules are converted to keywords with their target categories, amount bounds, and combined conditions. Item rewrites become project names. Counterparty rewrites and clearing settings are retained in the old ledger backup. Keyword coverage can change, so review your common rules before importing.")}</p>
       {impact.from_schema < 12 && <p>{t("旧分类属性会转换并保留。如需清除，请先选择“稍后”，再从设置中载入并选择清除。", "Legacy category attributes will be converted and preserved. To clear them instead, choose Later, then load the ledger from settings and select the clear option.")}</p>}

@@ -68,6 +68,7 @@ export type MonthSectionSaveRequest =
   | {
       expected_revision: number;
       section: "assets";
+      replace_account_list?: boolean;
       cash_accounts: CashAccountBalance[];
       investment_accounts: InvestmentAccountBalance[];
       operation_logs?: PendingOperationLog[];

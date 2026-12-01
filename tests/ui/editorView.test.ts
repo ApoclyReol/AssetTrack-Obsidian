@@ -235,10 +235,7 @@ describe("AssetTrackPlugin view-open database initialization", () => {
       baseCurrency: "CNY",
       currencyFormat: "standard" as const,
       reconciliationTolerance: 100,
-      largeExpenseThreshold: 1000,
-      aiEndpoint: "",
-      aiModel: "",
-      aiTimeoutMs: 60000
+      largeExpenseThreshold: 1000
     };
     const plugin = Object.create(AssetTrackPluginClass.prototype) as AssetTrackPlugin;
     Object.assign(plugin as unknown as Record<string, unknown>, {
@@ -336,7 +333,7 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     });
     await firstStarted;
     const second = plugin.updateSettings((next) => {
-      next.aiModel = "model-x";
+      next.reconciliationTolerance = 50;
     });
 
     expect(saveData).toHaveBeenCalledTimes(1);
@@ -344,9 +341,9 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     await Promise.all([first, second]);
 
     expect(snapshots).toHaveLength(2);
-    expect(snapshots[0]).toMatchObject({ baseCurrency: "USD", aiModel: "" });
-    expect(snapshots[1]).toMatchObject({ baseCurrency: "USD", aiModel: "model-x" });
-    expect(settings).toMatchObject({ baseCurrency: "USD", aiModel: "model-x" });
+    expect(snapshots[0]).toMatchObject({ baseCurrency: "USD", reconciliationTolerance: 100 });
+    expect(snapshots[1]).toMatchObject({ baseCurrency: "USD", reconciliationTolerance: 50 });
+    expect(settings).toMatchObject({ baseCurrency: "USD", reconciliationTolerance: 50 });
   });
 
   it("updates the runtime analysis settings and invalidates view subscribers", () => {

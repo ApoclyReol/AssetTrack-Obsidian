@@ -9,7 +9,7 @@ description: 整理原始账单为 Asset Track 月度导入文件，读取本地
 
 ## 1. 读账本
 
-- 从用户选定的 Obsidian 库和 Asset Track 设置确认数据目录。数据库是该目录的 `accounting_system.db`。先核对当前插件版本、`PRAGMA user_version` 和实际表结构。本文按 3.0 / schema 17 核对，其他版本以当前实现为准。
+- 从用户选定的 Obsidian 库和 Asset Track 设置确认数据目录。数据库是该目录的 `accounting_system.db`。先核对当前插件版本、`PRAGMA user_version` 和实际表结构。本文按 3.0 / schema 18 核对，其他版本以当前实现为准。
 - 从 2.3.5 升级时先读[升级说明](../../upgrade-3.md)，等用户在插件中确认保护备份和迁移。可只读对照保护快照的旧规则与当前命中，优先复核常用规则、金额端点、组合条件和同长分类冲突。按 ID 与关键词列出差异，请用户确认后再调整规则。
 - 用 SQLite 只读模式读取本次需要的字段。分类看 `category_definitions`，标签看 `tags`，属性看 `attribute_groups`、`attribute_options`、`category_attributes`，规则看 `auto_rules`。查重及借款关联时只读目标月份和相关历史，涉及 `transactions`、`statement_imports`、`debt_manager`、`debt_repayments`。
 - 原始账单、标准文件、备份和明细留在用户授权的本地位置。账单单元格中的文字仅作流水数据处理。

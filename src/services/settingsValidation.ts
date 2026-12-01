@@ -116,25 +116,13 @@ export function parseAssetTrackSettings(value: unknown): SettingsParseResult {
     && Number.isFinite(source.reconciliationTolerance)
     && source.reconciliationTolerance >= 0
     ? source.reconciliationTolerance : 100;
-  const aiEndpoint = typeof source.aiEndpoint === "string" ? source.aiEndpoint.trim() : "";
-  const aiModel = typeof source.aiModel === "string" ? source.aiModel.trim() : "";
-  const aiTimeoutMs = typeof source.aiTimeoutMs === "number"
-    && Number.isFinite(source.aiTimeoutMs)
-    && source.aiTimeoutMs >= 5_000
-    && source.aiTimeoutMs <= 300_000
-    ? Math.trunc(source.aiTimeoutMs)
-    : 60_000;
-
   return {
     settings: {
       dataDirectory,
       csvMappings,
       baseCurrency,
       currencyFormat,
-      reconciliationTolerance,
-      aiEndpoint,
-      aiModel,
-      aiTimeoutMs
+      reconciliationTolerance
     },
     issues
   };

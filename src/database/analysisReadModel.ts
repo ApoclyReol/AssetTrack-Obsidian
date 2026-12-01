@@ -498,15 +498,13 @@ export class AnalysisReadModel {
       previousTransactions,
       categories
     );
-    const previousInvestmentAccounts = previousValue && savedMonths.includes(previousValue)
-      ? this.context.investmentAccounts(db, previousValue)
-      : [];
-    const previousPosition = previousInvestmentAccounts.length
-      && Boolean(db.prepare("SELECT 1 FROM investment_account_balances WHERE month=?").get(month))
-      && Boolean(db.prepare("SELECT 1 FROM investment_account_balances WHERE month=?").get(previousValue ?? ""))
-      ? sum(previousInvestmentAccounts.map((account) =>
-          account.market_value + account.cash_balance
-        ))
+    const savedAssetBalances = (candidate: string, table: "cash_account_balances" | "investment_account_balances") =>
+      Boolean(db.prepare(`SELECT 1 FROM month_status WHERE month=? AND asset_balances_saved=1
+        UNION ALL SELECT 1 FROM ${table} WHERE month=? LIMIT 1`).get(candidate, candidate));
+    const previousPosition = previousValue && savedMonths.includes(previousValue)
+      && savedAssetBalances(month, "investment_account_balances")
+      && savedAssetBalances(previousValue, "investment_account_balances")
+      ? sum(this.context.investmentAccounts(db, previousValue).map((account) => account.market_value + account.cash_balance))
       : null;
     const investmentAccounts: InvestmentAccountAnalysis[] = investments.map((account) => ({
       account_key: account.account_key,
@@ -516,8 +514,8 @@ export class AnalysisReadModel {
       cash_balance: account.cash_balance,
       position: roundHalfEven(account.market_value + account.cash_balance)
     }));
-    const priorCashSaved = Boolean(previous && db.prepare("SELECT 1 FROM cash_account_balances WHERE month=?").get(previousValue ?? ""));
-    const comparableCash = priorCashSaved && Boolean(db.prepare("SELECT 1 FROM cash_account_balances WHERE month=?").get(month));
+    const priorCashSaved = Boolean(previous && previousValue && savedAssetBalances(previousValue, "cash_account_balances"));
+    const comparableCash = priorCashSaved && savedAssetBalances(month, "cash_account_balances");
     const comparison = [...new Set([
       ...Object.keys(monthly.category_summary),
       ...Object.keys(previousMonthly.category_summary)

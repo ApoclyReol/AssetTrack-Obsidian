@@ -259,28 +259,6 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     mark({ ...draft, fixed_assets: rows }, "fixed_assets");
   };
 
-  const updateCashBalance = (index: number, value: number) => {
-    mark({
-      ...draft,
-      cash_accounts: draft.cash_accounts.map((row, item) =>
-        item === index ? { ...row, balance: value } : row
-      )
-    }, "assets");
-  };
-
-  const updateInvestment = (
-    index: number,
-    field: "principal" | "market_value" | "cash_balance",
-    value: number
-  ) => {
-    mark({
-      ...draft,
-      investment_accounts: draft.investment_accounts.map((row, item) =>
-        item === index ? { ...row, [field]: value } : row
-      )
-    }, "assets");
-  };
-
   const deleteFixedAsset = (index: number) => {
     mark({
       ...draft,
@@ -510,7 +488,8 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
 
   return (
     <main className={activeSection === "transactions" || activeSection === "fixed_assets"
-      ? "asset-track-editor asset-track-fit-page" : "asset-track-editor"}>
+      ? "asset-track-editor asset-track-fit-page"
+      : activeSection === "assets" ? "asset-track-editor asset-track-assets-page" : "asset-track-editor"}>
       <input ref={csvInputRef} type="file" accept=".csv,.xls,.xlsx" hidden
         onChange={(event) => void importStatement(event)} />
       {statementReceipt && <section className="asset-track-statement-receipt" role="status">
@@ -569,8 +548,9 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
         </div>}
       {(showAllSections || activeSection === "assets") && <MonthEditorAssetsSection
         draft={draft}
-        onCashBalanceChange={updateCashBalance}
-        onInvestmentChange={updateInvestment}
+        disabled={state.kind === "pending"}
+        onCashChange={(cash_accounts) => mark({ ...draft, cash_accounts }, "assets")}
+        onInvestmentChange={(investment_accounts) => mark({ ...draft, investment_accounts }, "assets")}
       />}
       {(showAllSections || activeSection === "transactions") && <TransactionLedger
         rows={draft.transactions}

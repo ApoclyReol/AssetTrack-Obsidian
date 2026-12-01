@@ -1,62 +1,75 @@
-import type {
-  MonthWorkspace
-} from "../../types/month";
+import type { MonthWorkspace } from "../../types/month";
 import { t } from "../../i18n";
-import {
-  NumberField,
-  number,
-  Section
-} from "../editorPrimitives";
+import { NumberField, number, Section } from "../editorPrimitives";
 
-export function MonthEditorAssetsSection({
-  draft,
-  onCashBalanceChange,
-  onInvestmentChange
-}: {
+type Cash = MonthWorkspace["cash_accounts"];
+type Investment = MonthWorkspace["investment_accounts"];
+
+export function MonthEditorAssetsSection({ draft, disabled, onCashChange, onInvestmentChange }: {
   draft: MonthWorkspace;
-  onCashBalanceChange: (index: number, value: number) => void;
-  onInvestmentChange: (
-    index: number,
-    field: "principal" | "market_value" | "cash_balance",
-    value: number
-  ) => void;
+  disabled: boolean;
+  onCashChange: (rows: Cash) => void;
+  onInvestmentChange: (rows: Investment) => void;
 }) {
+  const cash = draft.cash_accounts;
+  const investments = draft.investment_accounts;
+  const updateCash = (index: number, updates: Partial<Cash[number]>) =>
+    onCashChange(cash.map((row, item) => item === index ? { ...row, ...updates } : row));
+  const updateInvestment = (index: number, updates: Partial<Investment[number]>) =>
+    onInvestmentChange(investments.map((row, item) => item === index ? { ...row, ...updates } : row));
+  const fields = [
+    ["principal", t("本金", "Principal")],
+    ["market_value", t("市值", "Market value")],
+    ["cash_balance", t("流动现金", "Liquid cash")]
+  ] as const;
   return (
-    <>
-      <Section title={t("现金账户", "Cash accounts")}>
-        <div className="asset-track-fields">
-          {draft.cash_accounts.map((account, index) => (
-            <NumberField
-              key={account.account_key}
-              label={account.account ?? account.name ?? account.account_key}
-              value={account.balance}
-              onChange={(value) => onCashBalanceChange(index, number(value))}
-            />
-          ))}
+    <fieldset className="asset-track-assets-grid" disabled={disabled}>
+      <Section>
+        <div className="asset-track-assets-heading">
+          <h3>{t("现金账户", "Cash accounts")}</h3>
+          <button type="button" onClick={() => onCashChange([...cash,
+            { account_key: crypto.randomUUID(), account: "", balance: 0 }
+          ])}>{t("新增", "Add")}</button>
+        </div>
+        <div className="asset-track-table-scroll asset-track-assets-table">
+          <table aria-label={t("现金账户", "Cash accounts")}>
+            <thead><tr><th>{t("账户", "Account")}</th><th>{t("余额", "Balance")}</th><th>{t("操作", "Actions")}</th></tr></thead>
+            <tbody>{cash.map((row, index) => {
+              const name = row.account ?? row.name ?? "";
+              return <tr key={row.account_key}>
+                <td><input aria-label={t(`现金账户 ${index + 1} 名称`, `Cash account ${index + 1} name`)}
+                  placeholder={t("账户名称", "Account name")} value={name} onChange={(event) => updateCash(index, { account: event.target.value })} /></td>
+                <td><NumberField label={t(`现金账户 ${index + 1} 余额`, `Cash account ${index + 1} balance`)}
+                  value={row.balance} onChange={(value) => updateCash(index, { balance: number(value) })} /></td>
+                <td><button type="button" onClick={() => onCashChange(cash.filter((_, item) => item !== index))}>{t("移除", "Remove")}</button></td>
+              </tr>;
+            })}</tbody>
+          </table>
         </div>
       </Section>
-      <Section title={t("理财账户", "Investment accounts")}>
-        {draft.investment_accounts.map((account, index) => (
-          <div className="asset-track-fields asset-track-investment-row" key={account.account_key}>
-            <div className="asset-track-account-name">
-              <span>{t("账户", "Account")}</span>
-              <strong>{account.name ?? account.account_key}</strong>
-            </div>
-            {(["principal", "market_value", "cash_balance"] as const).map((field) => (
-              <NumberField
-                key={field}
-                label={{
-                  principal: t("本金", "Principal"),
-                  market_value: t("市值", "Market value"),
-                  cash_balance: t("流动现金", "Liquid cash")
-                }[field]}
-                value={account[field]}
-                onChange={(value) => onInvestmentChange(index, field, number(value))}
-              />
-            ))}
-          </div>
-        ))}
+      <Section>
+        <div className="asset-track-assets-heading">
+          <h3>{t("理财账户", "Investment accounts")}</h3>
+          <button type="button" onClick={() => onInvestmentChange([...investments,
+            { account_key: crypto.randomUUID(), name: "", principal: 0, market_value: 0, cash_balance: 0 }
+          ])}>{t("新增", "Add")}</button>
+        </div>
+        <div className="asset-track-table-scroll asset-track-assets-table is-investment">
+          <table aria-label={t("理财账户", "Investment accounts")}>
+            <thead><tr><th>{t("账户", "Account")}</th>{fields.map(([field, label]) => <th key={field}>{label}</th>)}
+              <th>{t("操作", "Actions")}</th></tr></thead>
+            <tbody>{investments.map((row, index) => <tr key={row.account_key}>
+              <td><input aria-label={t(`理财账户 ${index + 1} 名称`, `Investment account ${index + 1} name`)}
+                placeholder={t("账户名称", "Account name")} value={row.name ?? ""} onChange={(event) => updateInvestment(index, { name: event.target.value })} /></td>
+              {fields.map(([field, label]) => (
+                <td key={field}><NumberField label={t(`理财账户 ${index + 1} ${label}`, `Investment account ${index + 1} · ${label}`)}
+                  value={row[field]} onChange={(value) => updateInvestment(index, { [field]: number(value) })} /></td>
+              ))}
+              <td><button type="button" onClick={() => onInvestmentChange(investments.filter((_, item) => item !== index))}>{t("移除", "Remove")}</button></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
       </Section>
-    </>
+    </fieldset>
   );
 }

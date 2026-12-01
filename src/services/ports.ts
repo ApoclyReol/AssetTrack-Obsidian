@@ -65,6 +65,7 @@ import type {
 } from "../types/backup";
 
 export interface MonthSaveRequest {
+  replace_account_list?: boolean;
   expected_revision: number;
   cash_accounts: MonthWorkspace["cash_accounts"];
   investment_accounts: MonthWorkspace["investment_accounts"];

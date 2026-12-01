@@ -4,7 +4,6 @@ import {
   Notice,
   PluginSettingTab,
   Setting,
-  SettingPage,
   type SettingDefinitionItem
 } from "obsidian";
 import {
@@ -12,9 +11,6 @@ import {
   RECOMMENDED_WORKSPACE
 } from "./constants";
 import type AssetTrackPlugin from "./main";
-import type {
-  AccountDefinition
-} from "./types/configuration";
 import type {
   AssetTrackSettings
 } from "./types/settings";
@@ -38,17 +34,12 @@ export const DEFAULT_SETTINGS: AssetTrackSettings = {
   csvMappings: [],
   baseCurrency: "CNY",
   currencyFormat: "standard",
-  reconciliationTolerance: 100,
-  aiEndpoint: "",
-  aiModel: "",
-  aiTimeoutMs: 60_000
+  reconciliationTolerance: 100
 };
 
 function message(error: unknown): string {
   return displayError(error);
 }
-
-type SettingsRefresh = () => void;
 
 export class AssetTrackSettingTab extends PluginSettingTab {
   private dataDirectoryDraft = "";
@@ -126,6 +117,16 @@ export class AssetTrackSettingTab extends PluginSettingTab {
             searchable: false,
             visible: () => !this.plugin.isDatabaseReady(),
             render: (setting) => this.renderDatabaseNotReady(setting)
+          },
+          {
+            name: t("备份与恢复", "Backup and restore"),
+            searchable: false,
+            visible: () => this.plugin.isDatabaseReady(),
+            render: (setting) => {
+              setting.settingEl.empty();
+              setting.settingEl.addClass("asset-track-settings-backup-inline");
+              this.renderBackupControls(setting.settingEl);
+            }
           }
         ]
       },
@@ -175,66 +176,6 @@ export class AssetTrackSettingTab extends PluginSettingTab {
           },
         ]
       },
-      {
-        type: "group",
-        heading: t("AI 分类（实验性）", "AI classification (experimental)"),
-        cls: "asset-track-settings",
-        items: [
-          {
-            name: t("API 地址", "API endpoint"),
-            desc: t("使用兼容 OpenAI Chat Completions 的地址；不配置也不影响普通记账。", "Use an OpenAI-compatible Chat Completions endpoint. Leaving it blank does not affect normal accounting."),
-            control: {
-              type: "text",
-              key: "aiEndpoint",
-              placeholder: "https://example.com/v1"
-            }
-          },
-          {
-            name: t("模型名称", "Model name"),
-            control: {
-              type: "text",
-              key: "aiModel",
-              placeholder: "model-name"
-            }
-          },
-          {
-            name: t("请求超时（毫秒）", "Request timeout (ms)"),
-            control: {
-              type: "number",
-              key: "aiTimeoutMs",
-              min: 5_000,
-              step: 1_000,
-              validate: (value: number) => this.validateAiTimeout(value)
-            }
-          },
-          {
-            name: t("API Key", "API key"),
-            desc: t("只保存在 Obsidian SecretStorage，不会写入插件设置、数据库或操作日志。选中的流水会发送到上述第三方 API。", "Stored only in Obsidian SecretStorage. It is not written to plugin settings, the database, or operation logs. Selected transactions are sent to the configured third-party API."),
-            searchable: false,
-            render: (setting) => this.renderAiSecret(setting)
-          }
-        ]
-      },
-      {
-        type: "page",
-        name: t("备份与恢复", "Backup and restore"),
-        desc: t(
-          "导出、校验并恢复完整的数据库备份。",
-          "Export, validate, and restore complete database backups."
-        ),
-        visible: () => this.plugin.isDatabaseReady(),
-        page: () => new AssetTrackBackupPage(this)
-      },
-      {
-        type: "page",
-        name: t("现金与理财账户", "Cash and investment accounts"),
-        desc: t(
-          "管理新月份使用的现金与理财账户定义。",
-          "Manage cash and investment account definitions used by new months."
-        ),
-        visible: () => this.plugin.isDatabaseReady(),
-        page: () => new AssetTrackAccountsPage(this)
-      }
     ];
   }
 
@@ -283,27 +224,6 @@ export class AssetTrackSettingTab extends PluginSettingTab {
       return;
     }
 
-    if (key === "aiEndpoint") {
-      await this.plugin.updateSettings((settings) => {
-        settings.aiEndpoint = String(value).trim();
-      });
-      return;
-    }
-
-    if (key === "aiModel") {
-      await this.plugin.updateSettings((settings) => {
-        settings.aiModel = String(value).trim();
-      });
-      return;
-    }
-
-    if (key === "aiTimeoutMs") {
-      await this.plugin.updateSettings((settings) => {
-        settings.aiTimeoutMs = Number(value);
-      });
-      return;
-    }
-
     await super.setControlValue(key, value);
   }
 
@@ -339,44 +259,6 @@ export class AssetTrackSettingTab extends PluginSettingTab {
   private validateNonNegative(value: number): string | void {
     if (Number.isFinite(value) && value >= 0) return;
     return t("请输入不小于 0 的有限数字。", "Enter a finite number that is at least 0.");
-  }
-
-  private validatePositive(value: number): string | void {
-    if (Number.isFinite(value) && value > 0) return;
-    return t("请输入大于 0 的有限数字。", "Enter a finite number greater than 0.");
-  }
-
-  private validateAiTimeout(value: number): string | void {
-    if (Number.isFinite(value) && value >= 5_000 && value <= 300_000) return;
-    return t("请输入 5000–300000 之间的超时毫秒数。", "Enter a timeout between 5000 and 300000 milliseconds.");
-  }
-
-  private renderAiSecret(setting: Setting): void {
-    const hasSecret = Boolean(this.plugin.app.secretStorage.getSecret("asset-track-ai-api-key"));
-    setting.setDesc(t(
-      hasSecret ? "已配置 API Key。重新输入会覆盖旧值；清除后 AI 分类不可用。" : "尚未配置 API Key。",
-      hasSecret ? "An API key is configured. Entering a new value replaces it; clearing it disables AI classification." : "No API key is configured."
-    ));
-    setting.addText((text) => {
-      text.setPlaceholder(t("输入后保存", "Enter a key to save"));
-      text.inputEl.type = "password";
-      text.onChange((value) => {
-        const secret = value.trim();
-        if (!secret) return;
-        this.plugin.app.secretStorage.setSecret("asset-track-ai-api-key", secret);
-        text.setValue("");
-        new Notice(t("API Key 已保存到 SecretStorage。", "API key saved to SecretStorage."));
-        this.update();
-      });
-    });
-    setting.addButton((button) => button
-      .setButtonText(t("清除 Key", "Clear key"))
-      .setDestructive()
-      .onClick(() => {
-        this.plugin.app.secretStorage.setSecret("asset-track-ai-api-key", "");
-        new Notice(t("API Key 已清除。", "API key cleared."));
-        this.update();
-      }));
   }
 
   private startDirectoryInspection(directory: string): void {
@@ -621,7 +503,8 @@ export class AssetTrackSettingTab extends PluginSettingTab {
     }
   }
 
-  renderBackupPage(root: HTMLElement): void {
+  private renderBackupControls(root: HTMLElement): void {
+    new Setting(root).setName(t("备份与恢复", "Backup and restore")).setHeading();
     const backupStatus = root.createEl("p", {
       text: t("尚未执行操作。", "No operation has been run."),
       cls: "asset-track-settings-status",
@@ -826,164 +709,4 @@ export class AssetTrackSettingTab extends PluginSettingTab {
       });
   }
 
-  renderAccountsPage(root: HTMLElement): void {
-    root.empty();
-    new Setting(root).setName(t(
-      "现金与理财账户",
-      "Cash and investment accounts"
-    )).setHeading();
-    const accountStatus = root.createEl("p", {
-      text: t("正在读取账户定义…", "Loading account definitions…"),
-      cls: "asset-track-settings-status",
-      attr: {
-        role: "status",
-        "aria-live": "polite",
-        "aria-atomic": "true"
-      }
-    });
-    const accountRoot = root.createDiv("asset-track-settings-accounts");
-    void this.renderAccounts(
-      accountRoot,
-      accountStatus,
-      () => this.renderAccountsPage(root)
-    );
-  }
-
-  private async renderAccounts(
-    root: HTMLElement,
-    status: HTMLElement,
-    refresh: SettingsRefresh
-  ): Promise<void> {
-    try {
-      const data = await this.plugin.api.accounts();
-      let rows = structuredClone(data.rows);
-      const redraw = () => {
-        root.empty();
-        for (const [index, row] of rows.entries()) {
-          const setting = new Setting(root)
-            .setName(`${row.account_type === "cash"
-              ? t("现金", "Cash")
-              : t("理财", "Investment")} · ${row.name}`)
-            .setDesc(
-              t(
-                `${row.usage_count ?? 0} 个月有历史余额；有历史的账户只能停用。`,
-                `${row.usage_count ?? 0} months have historical balances. Accounts with history can only be deactivated.`
-              )
-            );
-          setting.addText((text) =>
-            text.setValue(row.name).onChange((value) => {
-              rows[index].name = value.trim();
-            })
-          );
-          setting.addToggle((toggle) =>
-            toggle.setValue(row.is_active).onChange((value) => {
-              rows[index].is_active = value;
-            })
-          );
-          setting.addButton((button) =>
-            button
-              .setButtonText((row.usage_count ?? 0) > 0
-                ? t("停用", "Deactivate")
-                : t("删除", "Delete"))
-              .onClick(() => {
-                if ((row.usage_count ?? 0) > 0) rows[index].is_active = false;
-                else rows = rows.filter((_, item) => item !== index);
-                redraw();
-              })
-          );
-        }
-        new Setting(root)
-          .setName(t("新增账户", "Add account"))
-          .addButton((button) =>
-            button.setButtonText(t("新增现金账户", "Add cash account")).onClick(() => {
-              rows.push(this.newAccount("cash", rows.length));
-              redraw();
-            })
-          )
-          .addButton((button) =>
-            button.setButtonText(t("新增理财账户", "Add investment account")).onClick(() => {
-              rows.push(this.newAccount("investment", rows.length));
-              redraw();
-            })
-          )
-          .addButton((button) =>
-            button.setCta().setButtonText(t(
-              "保存账户定义",
-              "Save account definitions"
-            )).onClick(async () => {
-              status.setText(t(
-                "正在保存账户定义…",
-                "Saving account definitions…"
-              ));
-              try {
-                await this.plugin.api.saveAccounts(data.revision, rows);
-                this.plugin.notifyDataChanged();
-                status.setText(t(
-                  "账户定义已保存；新月份将带出名称并把数值归零。",
-                  "Account definitions saved. New months will copy the names and reset the values to zero."
-                ));
-                refresh();
-              } catch (error) {
-                status.setText(t(
-                  `账户保存失败：${message(error)}`,
-                  `Failed to save accounts: ${message(error)}`
-                ));
-              }
-            })
-          );
-      };
-      redraw();
-      status.setText(t("账户定义已加载。", "Account definitions loaded."));
-    } catch (error) {
-      status.setText(t(
-        `账户加载失败：${message(error)}`,
-        `Failed to load account definitions: ${message(error)}`
-      ));
-    }
-  }
-
-  private newAccount(
-    accountType: "cash" | "investment",
-    order: number
-  ): AccountDefinition {
-    return {
-      account_key: `${accountType}-user-${crypto.randomUUID()}`,
-      name: accountType === "cash"
-        ? t("新现金账户", "New cash account")
-        : t("新理财账户", "New investment account"),
-      account_type: accountType,
-      is_active: true,
-      sort_order: order
-    };
-  }
-}
-
-class AssetTrackBackupPage extends SettingPage {
-  title: string;
-
-  constructor(private readonly owner: AssetTrackSettingTab) {
-    super();
-    this.title = t("备份与恢复", "Backup and restore");
-  }
-
-  display(): void {
-    this.containerEl.empty();
-    this.containerEl.addClass("asset-track-settings");
-    this.owner.renderBackupPage(this.containerEl);
-  }
-}
-
-class AssetTrackAccountsPage extends SettingPage {
-  title: string;
-
-  constructor(private readonly owner: AssetTrackSettingTab) {
-    super();
-    this.title = t("现金与理财账户", "Cash and investment accounts");
-  }
-
-  display(): void {
-    this.containerEl.empty();
-    this.containerEl.addClass("asset-track-settings");
-    this.owner.renderAccountsPage(this.containerEl);
-  }
 }

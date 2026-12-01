@@ -113,7 +113,7 @@ export function MonthEditorHeader({
             <div className="asset-track-page-heading-main">
               <h2>{activeSectionTitle(activeSection, draft)}</h2>
               {activeSection === "assets" && <span className="asset-track-page-heading-hint">
-                {t("资金账户请在设置中管理。", "Manage cash and investment accounts in settings.")}
+                {t("在本页维护当月账户和月末余额。", "Manage this month’s accounts and closing balances here.")}
               </span>}
               {activeSection === "fixed_assets" && <span className="asset-track-page-heading-hint">{t(
                 "固定资产不计入总资产、对账和消费计算。",

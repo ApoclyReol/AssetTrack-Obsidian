@@ -175,6 +175,7 @@ export class LocalAssetTrackService implements AssetTrackService {
     month: string,
     payload: {
       expected_revision: number;
+      replace_account_list?: boolean;
       cash_accounts: MonthWorkspace["cash_accounts"];
       investment_accounts: MonthWorkspace["investment_accounts"];
       transactions: Transaction[];
@@ -201,7 +202,8 @@ export class LocalAssetTrackService implements AssetTrackService {
             expected_revision: payload.debt_revision,
             rows: payload.debts
           },
-      payload.operation_logs
+      payload.operation_logs,
+      payload.replace_account_list
     );
   }
 

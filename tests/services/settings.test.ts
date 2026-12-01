@@ -64,10 +64,7 @@ describe("settings validation", () => {
       csvMappings: [],
       baseCurrency: "CNY",
       currencyFormat: "standard",
-      reconciliationTolerance: 100,
-      aiEndpoint: "",
-      aiModel: "",
-      aiTimeoutMs: 60000
+      reconciliationTolerance: 100
     });
     expect(result.issues).toHaveLength(3);
   });
@@ -82,11 +79,11 @@ describe("Obsidian 1.13 settings boundary", () => {
 
     expect(source).toContain("getSettingDefinitions(): SettingDefinitionItem[]");
     expect(source).toContain('control: {\n              type: "folder"');
-    const tabSource = source.slice(
-      source.indexOf("export class AssetTrackSettingTab"),
-      source.indexOf("class AssetTrackBackupPage")
-    );
-    expect(tabSource).not.toContain("display(): void");
+    expect(source).not.toContain("display(): void");
+    expect(source).not.toContain("AssetTrackAccountsPage");
+    expect(source).not.toContain("AssetTrackBackupPage");
+    expect(source).not.toContain("AI classification (experimental)");
+    expect(source).toContain("this.renderBackupControls(setting.settingEl)");
   });
 
   it("does not enumerate the full vault from plugin settings", () => {

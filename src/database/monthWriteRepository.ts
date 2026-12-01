@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { inheritMonthAssetAccounts, monthAssetAccountKeys, storeMonthAssetAccounts } from "./monthAssetAccounts";
 import { validateMergeLogs } from "./mergeWriteValidation";
 import type { DatabaseSync } from "node:sqlite";
 import type {
@@ -57,6 +59,7 @@ export class MonthWriteRepository {
         (month,status,fixed_assets_initialized,updated_at,revision)
       VALUES (?, 'draft', 0, ?, 0)
     `).run(month, localTimestamp());
+    inheritMonthAssetAccounts(db, month);
   }
 
   deleteMonth(
@@ -650,17 +653,20 @@ export class MonthWriteRepository {
       expected_revision: number;
       rows: DebtRecord[];
     },
-    identityMap?: Map<string, number>
+    identityMap?: Map<string, number>,
+    replaceAccountList = false
   ): number {
     if (this.context.monthStatus(db, month)?.status === "locked") {
       throw new RepositoryValidationError({ code: "month.locked", params: { month } });
     }
     const current = this.context.checkMonthRevision(db, month, expectedRevision);
     if (debts) this.saveMonthDebtRows(db, month, debts.expected_revision, debts.rows);
-    this.saveAccountBalances(db, month, cashAccounts, investmentAccounts);
+    const accountKeys = this.saveAccountBalances(db, month, cashAccounts, investmentAccounts, replaceAccountList);
     this.saveTransactionRows(db, month, transactions, identityMap);
     this.saveFixedAssets(db, month, fixedAssets);
-    return this.context.touchMonth(db, month, current, 1);
+    const revision = this.context.touchMonth(db, month, current, 1);
+    storeMonthAssetAccounts(db, month, accountKeys);
+    return revision;
   }
 
   saveMonthSection(db: DatabaseSync, month: string, payload: MonthSectionSaveRequest, identityMap?: Map<string, number>): number {
@@ -668,9 +674,11 @@ export class MonthWriteRepository {
       throw new RepositoryValidationError({ code: "month.locked", params: { month } });
     }
     const current = this.context.checkMonthRevision(db, month, payload.expected_revision);
+    let accountKeys: string[] | undefined;
     switch (payload.section) {
       case "assets":
-        this.saveAccountBalances(db, month, payload.cash_accounts, payload.investment_accounts);
+        accountKeys = this.saveAccountBalances(db, month, payload.cash_accounts, payload.investment_accounts,
+          payload.replace_account_list === true);
         break;
       case "transactions":
         this.saveTransactionRows(db, month, payload.transactions, identityMap);
@@ -692,7 +700,9 @@ export class MonthWriteRepository {
         });
       }
     }
-    return this.context.touchMonth(db, month, current, 1);
+    const revision = this.context.touchMonth(db, month, current, 1);
+    if (accountKeys) storeMonthAssetAccounts(db, month, accountKeys);
+    return revision;
   }
 
   private accountDefinitions(db: DatabaseSync): Map<string, string> {
@@ -707,37 +717,41 @@ export class MonthWriteRepository {
     db: DatabaseSync,
     month: string,
     cashAccounts: CashAccountBalance[],
-    investmentAccounts: InvestmentAccountBalance[]
-  ): void {
+    investmentAccounts: InvestmentAccountBalance[],
+    replaceAccountList: boolean
+  ): string[] {
     const definitions = this.accountDefinitions(db);
-    const requiredCash = new Set(rows(db.prepare(`
-      SELECT d.account_key
-      FROM account_definitions d
-      LEFT JOIN cash_account_balances b
-        ON b.account_key=d.account_key AND b.month=?
-      WHERE d.account_type='cash' AND (d.is_active=1 OR b.account_key IS NOT NULL)
-    `).all(month)).map((row) => text(row.account_key)));
-    const requiredInvestment = new Set(rows(db.prepare(`
-      SELECT d.account_key
-      FROM account_definitions d
-      LEFT JOIN investment_account_balances b
-        ON b.account_key=d.account_key AND b.month=?
-      WHERE d.account_type='investment' AND (d.is_active=1 OR b.account_key IS NOT NULL)
-    `).all(month)).map((row) => text(row.account_key)));
+    const roster = db.prepare("SELECT value FROM json_each(?)").all(monthAssetAccountKeys(db, month));
+    const requiredCash = replaceAccountList ? [] : roster.filter(({ value }) => definitions.get(text(value)) === "cash");
+    const requiredInvestment = replaceAccountList ? [] : roster.filter(({ value }) => definitions.get(text(value)) === "investment");
+    const matchName = db.prepare("SELECT account_key FROM account_definitions WHERE account_type=? AND name=?");
+    const insertDefinition = db.prepare(`INSERT INTO account_definitions(account_key,name,account_type,is_active,sort_order)
+      VALUES (?,?,?,0,(SELECT COALESCE(MAX(sort_order),-1)+1 FROM account_definitions))`);
+    const resolveKey = (key: string, name: string | undefined, type: "cash" | "investment"): string => {
+      if (!replaceAccountList || name === undefined) return key;
+      const trimmed = text(name);
+      if (!trimmed) throw new RepositoryValidationError({ code: "account.definition_invalid" });
+      const existing = matchName.get(type, trimmed);
+      if (existing) return text(existing.account_key);
+      const created = randomUUID();
+      insertDefinition.run(created, trimmed, type);
+      definitions.set(created, type);
+      return created;
+    };
     db.prepare("DELETE FROM cash_account_balances WHERE month=?").run(month);
     const seenCash = new Set<string>();
     const cashInsert = db.prepare(
       "INSERT INTO cash_account_balances(month,account_key,balance) VALUES (?,?,?)"
     );
     cashAccounts.forEach((row) => {
-      const key = text(row.account_key);
+      const key = resolveKey(text(row.account_key), row.account ?? row.name, "cash");
       if (definitions.get(key) !== "cash" || seenCash.has(key)) {
         throw new RepositoryValidationError({ code: "account.cash_invalid" });
       }
       seenCash.add(key);
       cashInsert.run(month, key, finiteNumber(row.balance, { nonNegative: true }));
     });
-    const missingCash = [...requiredCash].filter((key) => !seenCash.has(key));
+    const missingCash = requiredCash.map(({ value }) => text(value)).filter((key) => !seenCash.has(key));
     if (missingCash.length) {
       throw new RepositoryValidationError({
         code: "account.cash_missing",
@@ -752,7 +766,7 @@ export class MonthWriteRepository {
       VALUES (?,?,?,?,?)
     `);
     investmentAccounts.forEach((row) => {
-      const key = text(row.account_key);
+      const key = resolveKey(text(row.account_key), row.name, "investment");
       if (definitions.get(key) !== "investment" || seenInvestment.has(key)) {
         throw new RepositoryValidationError({ code: "account.investment_invalid" });
       }
@@ -764,13 +778,14 @@ export class MonthWriteRepository {
         finiteNumber(row.cash_balance, { nonNegative: true })
       );
     });
-    const missingInvestment = [...requiredInvestment].filter((key) => !seenInvestment.has(key));
+    const missingInvestment = requiredInvestment.map(({ value }) => text(value)).filter((key) => !seenInvestment.has(key));
     if (missingInvestment.length) {
       throw new RepositoryValidationError({
         code: "account.investment_missing",
         params: { account_keys: missingInvestment }
       });
     }
+    return [...seenCash, ...seenInvestment];
   }
 
   private saveFixedAssets(

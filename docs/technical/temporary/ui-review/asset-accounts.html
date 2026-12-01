@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asset Track · 资产账户</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --canvas: #1d2028; --surface: #242831; --inset: #20242d;
+    --line: #373c49; --text: #eaecf3; --muted: #abb1c2;
+    --accent: #c6afff; --accent-bg: #3c3057;
+    font: 15px/1.55 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--text); background: var(--canvas); }
+  .wrap { width: min(1080px, calc(100% - 48px)); margin-inline: auto; }
+  .appbar { border-bottom: 1px solid var(--line); }
+  .appbar .wrap, .page-head, .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .appbar .wrap { min-height: 58px; }
+  .brand { color: var(--accent); font-size: 18px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  main { padding-block: 28px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 26px; }
+  h2 { padding: 14px 16px 11px; font-size: 16px; }
+  .subtitle { margin-top: 3px; }
+  button, input { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 5px 12px; cursor: pointer; white-space: nowrap; font-size: 13px; }
+  button:hover:enabled { border-color: var(--accent); }
+  button:disabled { opacity: .48; cursor: default; }
+  .primary { color: var(--accent); background: var(--accent-bg); }
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); align-items: start; gap: 14px; margin-top: 16px; }
+  .panel { min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border-top: 1px solid var(--line); padding: 8px 12px; font-size: 13px; text-align: right; }
+  th { color: var(--muted); background: var(--inset); font-weight: 500; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  td:first-child { overflow-wrap: anywhere; }
+  input { width: 7.5rem; max-width: 100%; height: 32px; min-width: 0; padding-inline: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); text-align: right; font-variant-numeric: tabular-nums; }
+  .investments input { width: 6.75rem; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .toast { position: fixed; inset: auto 24px 24px auto; max-width: calc(100% - 48px); border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; background: var(--surface); box-shadow: 0 8px 26px #0006; }
+  @media (max-width: 810px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 560px) {
+    .wrap { width: calc(100% - 24px); }
+    .page-head { align-items: flex-start; flex-direction: column; }
+    th, td { padding-inline: 6px; }
+    .investments table { table-layout: fixed; }
+    .investments input { padding-inline: 4px; }
+  }
+</style>
+</head>
+<body>
+<header class="appbar"><div class="wrap"><strong class="brand">Asset Track</strong><small class="muted">2026-11 · 示例数据</small></div></header>
+<main class="wrap">
+  <form id="accounts">
+    <div class="page-head">
+      <div><h1>资产账户</h1><p class="subtitle muted">资金账户请在设置中管理。</p></div>
+      <div class="actions"><button type="reset" id="reload" disabled>放弃并重载</button><button type="submit" class="primary" id="save" disabled>保存资产</button></div>
+    </div>
+    <div class="columns">
+      <section class="panel" aria-labelledby="cash-heading">
+        <h2 id="cash-heading">现金账户</h2>
+        <table><thead><tr><th scope="col">账户</th><th scope="col">余额（元）</th></tr></thead>
+          <tbody>
+            <tr><td>日常银行卡</td><td><input type="number" step="0.01" aria-label="日常银行卡余额" value="3260.50"></td></tr>
+            <tr><td>储蓄账户</td><td><input type="number" step="0.01" aria-label="储蓄账户余额" value="18000.00"></td></tr>
+            <tr><td>电子钱包</td><td><input type="number" step="0.01" aria-label="电子钱包余额" value="486.20"></td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel investments" aria-labelledby="invest-heading">
+        <h2 id="invest-heading">理财账户</h2>
+        <table><thead><tr><th scope="col">账户</th><th scope="col">本金</th><th scope="col">市值</th><th scope="col">流动现金</th></tr></thead>
+          <tbody>
+            <tr><td>基金账户</td><td><input type="number" step="0.01" aria-label="基金账户本金" value="23000.00"></td><td><input type="number" step="0.01" aria-label="基金账户市值" value="24750.20"></td><td><input type="number" step="0.01" aria-label="基金账户流动现金" value="320.00"></td></tr>
+            <tr><td>券商账户</td><td><input type="number" step="0.01" aria-label="券商账户本金" value="16500.00"></td><td><input type="number" step="0.01" aria-label="券商账户市值" value="17240.10"></td><td><input type="number" step="0.01" aria-label="券商账户流动现金" value="580.00"></td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </form>
+  <div id="toast" class="toast" role="status" hidden></div>
+</main>
+<script>
+  const form = document.getElementById("accounts");
+  const inputs = [...form.querySelectorAll("input")];
+  const save = document.getElementById("save");
+  const reload = document.getElementById("reload");
+  const toast = document.getElementById("toast");
+  let timer;
+  function updateButtons() {
+    const dirty = inputs.some(input => input.value !== input.defaultValue);
+    save.disabled = reload.disabled = !dirty;
+  }
+  function notify(text) {
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => { toast.hidden = true; }, 2600);
+  }
+  form.addEventListener("input", updateButtons);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    inputs.forEach(input => { input.defaultValue = input.value; });
+    updateButtons();
+    notify("资产账户已保存（示例）");
+  });
+  form.addEventListener("reset", () => {
+    requestAnimationFrame(updateButtons);
+    notify("当前页已重新加载（示例）");
+  });
+</script>
+</body>
+</html>

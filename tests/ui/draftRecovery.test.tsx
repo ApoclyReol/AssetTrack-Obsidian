@@ -430,6 +430,31 @@ describe("editor draft restoration", () => {
     expect(onSessionChange).toHaveBeenCalledWith(snapshot);
   });
 
+  it("does not leave a fixed asset save message in the page or carry it to another section", async () => {
+    const asset = { id: 1, asset_name: "示例资产", category: "", purchase_price: 20, status: "在用", note: "" };
+    const save = vi.fn().mockResolvedValue({ ...monthWorkspace(2), fixed_assets: [{ ...asset, asset_name: "更新资产" }] });
+    const api = monthApi({
+      month: vi.fn().mockResolvedValue({ ...monthWorkspace(1), fixed_assets: [asset] }),
+      saveMonthSection: save
+    });
+    const props = {
+      api, hostWindow: window, month: "2026-08", months: ["2026-08"], dataVersion: 0,
+      reconciliationTolerance: 100, onDeleted: vi.fn(), onSaved: vi.fn(), onSessionChange: vi.fn(),
+      getCsvMapping: vi.fn(), saveCsvMapping: vi.fn()
+    };
+    const { rerender } = render(<MonthEditor {...props} activeSection="fixed_assets" />);
+    fireEvent.change(await screen.findByDisplayValue("示例资产"), { target: { value: "更新资产" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存固定资产" }));
+    await waitFor(() => expect(props.onSaved).toHaveBeenCalledOnce());
+    expect(save).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByText(/正在保存/)).toBeNull());
+    expect(screen.queryByText("固定资产已保存。")).toBeNull();
+    rerender(<MonthEditor {...props} activeSection="assets" />);
+    expect(screen.queryByText("固定资产已保存。")).toBeNull();
+    rerender(<MonthEditor {...props} activeSection="debts" />);
+    expect(screen.queryByText("固定资产已保存。")).toBeNull();
+  });
+
   it("restores category and rule drafts without replacing local names", async () => {
     const workspace = createRuleWorkspaceFixture();
     const snapshot: RulesEditorDraftSnapshot = {
@@ -702,7 +727,7 @@ describe("editor draft restoration", () => {
   });
 
   it.each([
-    ["assets", "资产账户", "资金账户请在设置中管理。"],
+    ["assets", "资产账户", "在本页维护当月账户和月末余额。"],
     ["fixed_assets", "固定资产（0 项）", "固定资产不计入总资产、对账和消费计算。"]
   ] as const)("keeps transaction validation messages off the %s subpage", (section, title, hint) => {
     const snapshot: MonthEditorDraftSnapshot = {

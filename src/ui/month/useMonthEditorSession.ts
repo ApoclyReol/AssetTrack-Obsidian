@@ -460,7 +460,7 @@ export function useMonthEditorSession({
         setTransactionResetVersion((value) => value + 1);
       }
       onReloaded?.();
-      setState({ kind: "success", message: t("当前页已重新加载。", "This page was reloaded.") });
+      setState({ kind: "idle" });
       new Notice(t("当前页已重新加载。", "This page was reloaded."));
     } catch (error) {
       if (!mounted.current || sequence !== requestSequence.current) return;
@@ -502,6 +502,7 @@ export function useMonthEditorSession({
       setState({ kind: "pending", message: t("保存整月…", "Saving the month…") });
       const saved = await api.saveMonth(month, {
         expected_revision: saveDraft.revision,
+        replace_account_list: dirtySections.includes("assets"),
         cash_accounts: saveDraft.cash_accounts,
         investment_accounts: saveDraft.investment_accounts,
         transactions: saveDraft.transactions,
@@ -551,7 +552,7 @@ export function useMonthEditorSession({
             "This month was saved."
           );
       new Notice(message);
-      setState({ kind: "success", message });
+      setState({ kind: "idle" });
       return true;
     } catch (error) {
       if (!mounted.current || sequence !== requestSequence.current) return false;
@@ -584,6 +585,7 @@ export function useMonthEditorSession({
         request = {
           expected_revision: saveDraft.revision,
           section,
+          replace_account_list: true,
           cash_accounts: saveDraft.cash_accounts,
           investment_accounts: saveDraft.investment_accounts
         };
@@ -720,7 +722,7 @@ export function useMonthEditorSession({
             `${sectionLabel} saved.`
           );
       new Notice(message);
-      setState({ kind: "success", message });
+      setState({ kind: "idle" });
       return true;
     } catch (error) {
       if (!mounted.current || sequence !== requestSequence.current) return false;

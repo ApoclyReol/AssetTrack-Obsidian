@@ -271,6 +271,8 @@ export function NumberField({
   value: unknown;
   onChange: (value: string) => void;
 }) {
+  const [editingValue, setEditingValue] = useState<string | null>(null);
+  const displayValue = typeof value === "string" || (typeof value === "number" && value !== 0) ? value : "";
   return (
     <label>
       <span>{label}</span>
@@ -278,12 +280,13 @@ export function NumberField({
         type="number"
         min="0"
         step="0.01"
-        value={
-          typeof value === "number" || typeof value === "string"
-            ? value
-            : 0
-        }
-        onChange={(event) => onChange(event.target.value)}
+        value={editingValue ?? displayValue}
+        onBlur={() => setEditingValue(null)}
+        onChange={(event) => {
+          const next = event.target.value;
+          setEditingValue(next);
+          onChange(next);
+        }}
       />
     </label>
   );

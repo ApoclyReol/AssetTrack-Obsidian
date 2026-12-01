@@ -2,9 +2,6 @@ import { requestUrl } from "obsidian";
 import { randomUUID } from "node:crypto";
 import { AssetTrackError } from "../application/errors";
 import type {
-  AssetTrackSettings
-} from "../types/settings";
-import type {
   CategoryDefinition
 } from "../types/configuration";
 import type {
@@ -348,11 +345,17 @@ function changeFor(
   };
 }
 
+export interface AiClassificationOptions {
+  aiEndpoint?: string;
+  aiModel?: string;
+  aiTimeoutMs?: number;
+}
+
 export async function previewAiClassification(
   rows: Transaction[],
   request: TransactionOperationRequest,
   categories: CategoryDefinition[],
-  settings: AssetTrackSettings,
+  settings: AiClassificationOptions,
   apiKey: string,
   timerHost?: Pick<Window, "setTimeout" | "clearTimeout">
 ): Promise<AiClassificationPreviewResult> {

@@ -2,9 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { requestUrl } from "../mocks/obsidian";
 import { previewAiClassification } from "../../src/services/aiClassification";
-import type {
-  AssetTrackSettings
-} from "../../src/types/settings";
+import type { AiClassificationOptions } from "../../src/services/aiClassification";
 import type {
   CategoryDefinition
 } from "../../src/types/configuration";
@@ -37,13 +35,7 @@ const row: Transaction = {
   amount: 20
 };
 
-const settings: AssetTrackSettings = {
-  dataDirectory: "",
-  csvMappings: [],
-  baseCurrency: "CNY",
-  currencyFormat: "standard",
-  reconciliationTolerance: 100,
-  largeExpenseThreshold: 1000,
+const settings: AiClassificationOptions = {
   aiEndpoint: "https://example.test/v1",
   aiModel: "local-model",
   aiTimeoutMs: 1000
