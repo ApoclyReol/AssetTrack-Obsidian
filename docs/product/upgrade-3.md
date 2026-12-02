@@ -6,11 +6,11 @@
 
 1. 先在旧版保存未提交的记录。更新插件后打开 Asset Track，核对升级窗口显示的数据目录、流水和分类数量。
 2. 点击「备份并升级」。插件先在账本目录的 `backups/` 创建并验证旧库快照，再在一个事务中升级。选择「稍后」时保留原账本。
-3. 升级完成后先抽查历史月份、常用规则和金额边界。确认无误后再导入新账单。旧库保护文件以 `before-schema18-` 开头，保留旧版可读的规则和账本。
+3. 升级完成后先抽查历史月份、常用规则和金额边界。确认无误后再导入新账单。当前保护文件以 `before-schema19-` 开头，保留升级前的规则和账本；当前数据库为 schema 19，完整备份格式为 14。
 
 | 原有内容 | 升级后的行为 |
 | --- | --- |
-| 历史流水、账户余额、借款、固定资产、分类属性和标签 | 已保存的数据保留。历史商品、交易对方和分类保持原值。 |
+| 历史流水、账户余额、借款、固定资产、分类属性和标签 | 已保存的数据保留。历史商品、交易对方和分类保持原值；分类表里已经迁入属性关系的旧属性列会移除。 |
 | 商品、交易对方和金额条件 | 旧规则转换成关键词。组合条件保留两个字段同时命中的要求，保存的金额端点按分换算，目标分类保留。单条件转为普通关键词时可匹配商品或交易对方，匹配范围和规则优先级可能变化。 |
 | 商品及交易对方重写 | 商品重写迁成项目名。交易对方重写、清空设置及迁移前的规则保留在保护快照。 |
 | 重复或冲突规则 | 转换后条件、金额和目标分类相同的规则可归并。项目名不一致时归并结果留空。不同目标分类保留各自规则，同优先级冲突的流水留待分类。 |
@@ -27,7 +27,7 @@
 
 ## English
 
-Asset Track 2.3.5 ledgers can upgrade directly. Save pending edits first. The upgrade dialog shows the target data directory and record counts. Confirming creates and verifies a local protection snapshot before a transactional migration. Choosing Later leaves the original ledger unchanged.
+Asset Track 2.3.5 ledgers can upgrade directly to schema 19. Save pending edits first. The upgrade dialog shows the target data directory and record counts. Confirming creates and verifies a local protection snapshot before a transactional migration. Choosing Later leaves the original ledger unchanged. The final schema migration removes category columns already represented by category-attribute relations; the complete backup format is 14.
 
 Historical entries, amounts, categories, tags, balances, debts and fixed assets carry forward. Rules convert to keywords; combined conditions, effective amount boundaries and target categories carry forward. Single-condition rules can also match the other field, so review common rules before your first import. Item rewrites become project names. The original rules, including counterparty overrides and clearing settings, remain in the protection snapshot. Use a separate copy of that snapshot with 2.3.5 if you need to roll back.
 

@@ -13,10 +13,46 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { AssetTrackRepository } from "../../src/database/AssetTrackRepository";
 import { DatabaseManager } from "../../src/database/DatabaseManager";
-import { CURRENT_SCHEMA_VERSION, categoryKey, createSchema, SCHEMA13_VERSION } from "../../src/database/schema";
+import { BACKUP_FORMAT_VERSION, CURRENT_SCHEMA_VERSION, categoryKey, createSchema, SCHEMA13_VERSION } from "../../src/database/schema";
 import { BackupService } from "../../src/services/BackupService";
 
 const managers: DatabaseManager[] = [];
+
+function backupCsvCell(value: unknown): string {
+  if (value !== null && value !== undefined
+    && typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {
+    throw new TypeError("Unexpected SQLite backup value type");
+  }
+  const text = value === null || value === undefined ? "" : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+function backupTableDigest(
+  db: DatabaseSync,
+  table: string,
+  columns: readonly string[],
+  rows: Array<Record<string, unknown>>
+): string {
+  const tableInfo = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string; type: string }>;
+  const types = new Map(tableInfo.map((column) => [column.name, column.type.toUpperCase()]));
+  const numeric = new Set(columns.flatMap((column, index) =>
+    ["INT", "REAL", "FLOA", "DOUB", "NUM", "DEC"].some((marker) => (types.get(column) ?? "").includes(marker))
+      ? [index] : []
+  ));
+  const payload = `[${rows.map((row) => `[${columns.map((column, index) => {
+    const value = row[column];
+    if (value === null || value === undefined || value === "") return "null";
+    if (numeric.has(index)) {
+      const number = Number(value);
+      if (Number.isFinite(number)) {
+        const rounded = Number(number.toFixed(12));
+        return Number.isInteger(rounded) ? `${rounded}.0` : String(rounded);
+      }
+    }
+    return JSON.stringify(value);
+  }).join(",")}]`).join(",")}]`;
+  return createHash("sha256").update(payload).digest("hex");
+}
 
 function setup(): {
   manager: DatabaseManager;
@@ -280,11 +316,28 @@ it.each([{ version: 12, format: 9 }, { version: 13, format: 10 }, { version: 14,
     manifest.tables[table].columns = manifest.tables[table].columns.filter(name =>
       !["unified_product_name", "import_id", "source_row"].includes(name));
   }
-  for (const table of ["auto_rules", "transactions", "debt_manager"]) {
-    const entry = manifest.tables[table];
-    writeFileSync(join(directory, entry.filename), entry.columns.join(",") + "\r\n");
+  manifest.tables.category_definitions.columns = [
+    "category_key", "name", "description", "transaction_type", "necessity", "pattern",
+    "is_big_ticket", "color", "is_active", "sort_order"
+  ];
+  manifest.tables.month_status.columns = manifest.tables.month_status.columns
+    .filter(column => !["asset_account_keys", "asset_balances_saved"].includes(column));
+  const archiveDb = new DatabaseSync(databasePath, { readOnly: true });
+  try {
+    for (const [table, entry] of Object.entries(manifest.tables)) {
+      const ordered = (archiveDb.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>)
+        .some((column) => column.name === "id") ? " ORDER BY id" : "";
+      const rows = archiveDb.prepare(`SELECT ${entry.columns.join(",")} FROM ${table}${ordered}`).all() as Array<Record<string, unknown>>;
+      entry.rows = rows.length;
+      entry.content_sha256 = backupTableDigest(archiveDb, table, entry.columns, rows);
+      const contents = [entry.columns, ...rows.map((row) => entry.columns.map((column) => row[column]))]
+        .map((cells) => cells.map(backupCsvCell).join(",")).join("\r\n") + "\r\n";
+      writeFileSync(join(directory, entry.filename), contents);
+    }
+  } finally {
+    archiveDb.close();
   }
-  for (const name of ["accounting_system.db", "auto_rules_backup.csv", "transactions_backup.csv", "debts_backup.csv"]) {
+  for (const name of Object.keys(manifest.files)) {
     const data = readFileSync(join(directory, name));
     manifest.files[name] = { ...manifest.files[name], size: data.length, sha256: createHash("sha256").update(data).digest("hex") };
   }
@@ -293,7 +346,7 @@ it.each([{ version: 12, format: 9 }, { version: 13, format: 10 }, { version: 14,
   await expect(backup.restore(directory)).resolves.toBeTruthy();
 });
 
-it("round trips legacy ranges as cent bounds in the format 13 backup", async () => {
+it("round trips current ranges and exports only the current schema columns", async () => {
   const { repository, backup, root } = setup();
   const saved = await repository.saveRules(repository.rules().revision, [{
     transaction_type: "支出", match_scope: "merchant", counterparty: "平台", product: "",
@@ -305,7 +358,11 @@ it("round trips legacy ranges as cent bounds in the format 13 backup", async () 
     category_key: categoryKey("订阅服务"), category: "订阅服务", match_amount_minor: 1990
   }]);
   const exported = await backup.exportZip(root);
-  expect(exported.validation.manifest).toMatchObject({ format_version: 13, schema_version: CURRENT_SCHEMA_VERSION });
+  expect(exported.validation.manifest).toMatchObject({ format_version: BACKUP_FORMAT_VERSION, schema_version: CURRENT_SCHEMA_VERSION });
+  expect(exported.validation.manifest?.tables.category_definitions.columns)
+    .not.toEqual(expect.arrayContaining(["necessity", "pattern", "is_big_ticket"]));
+  expect(exported.validation.manifest?.tables.month_status.columns)
+    .toEqual(expect.arrayContaining(["asset_account_keys", "asset_balances_saved"]));
   await repository.saveRules(saved.revision, []);
   await backup.restore(exported.path);
   expect(repository.ruleWorkspaceShell().rules[0]).toMatchObject({

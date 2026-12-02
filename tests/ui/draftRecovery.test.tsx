@@ -38,9 +38,6 @@ const category: CategoryDefinition = {
   category_key: "food",
   name: "恢复分类",
   transaction_type: "支出",
-  necessity: "必要",
-  pattern: "日常",
-  is_big_ticket: false,
   color: "#ffffff",
   is_active: true,
   sort_order: 0

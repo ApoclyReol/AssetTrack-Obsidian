@@ -36,8 +36,7 @@ import type {
   MonthWorkspace
 } from "../types/month";
 import type {
-  OperationAuditContext,
-  PendingOperationLog
+  OperationAuditContext
 } from "../types/operations";
 import type {
   RuleImpactPreview,
@@ -65,7 +64,6 @@ export interface MonthSaveRequest {
   fixed_assets: FixedAsset[];
   debt_revision?: number;
   debts?: MonthWorkspace["debts"];
-  operation_logs: PendingOperationLog[];
 }
 
 export interface RuleLookupPort {

@@ -3,7 +3,7 @@ import { Fragment, useState } from "react";
 import { money } from "../../domain/moneyFormat";
 import { ruleCategoryType } from "../../domain/rules";
 import { transactionProjectKey } from "../../domain/transactionLabels";
-import { transactionTab } from "../../domain/transactionOperations";
+import { transactionTab } from "../../domain/transactionTabs";
 import { businessLabel, t } from "../../i18n";
 import type { TransactionAnalysisDrilldown } from "../../types/analysis";
 import type { CategoryDefinition, TagDefinition } from "../../types/configuration";

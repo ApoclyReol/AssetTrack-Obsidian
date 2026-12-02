@@ -9,6 +9,7 @@ import {
   createSchema,
   CURRENT_SCHEMA_VERSION,
   SCHEMA13_VERSION,
+  SCHEMA18_VERSION,
   SchemaMigrationError
 } from "../../src/database/schema";
 
@@ -374,9 +375,7 @@ describe("schema validation", () => {
     const clearDb = clearManager.open({ preserveLegacyAttributes: false });
     expect(clearDb.prepare("SELECT COUNT(*) AS count FROM category_attributes").get()).toMatchObject({ count: 0 });
     expect(clearDb.prepare("SELECT COUNT(*) AS count FROM tags").get()).toMatchObject({ count: 1 });
-    expect(clearDb.prepare(
-      "SELECT COUNT(*) AS count FROM category_definitions WHERE necessity<>'不适用' OR pattern<>'不适用' OR is_big_ticket<>0"
-    ).get()).toMatchObject({ count: 0 });
+    expect(clearDb.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: CURRENT_SCHEMA_VERSION });
     clearManager.close();
   });
 
@@ -762,5 +761,56 @@ describe("schema 14 range migration", () => {
     expect(protection.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 13 });
     expect(protection.prepare("SELECT COUNT(*) AS count FROM auto_rules").get()).toMatchObject({ count: 3 });
     protection.close(); manager.close();
+  });
+
+  it("migrates schema 18 by removing legacy category columns without losing data or audit history", () => {
+    const path = databasePath();
+    const db = new DatabaseSync(path);
+    createSchema(db, SCHEMA18_VERSION);
+    const category = categoryKey("餐饮基础");
+    const attributesBefore = db.prepare("SELECT category_key,attribute_key FROM category_attributes ORDER BY category_key,attribute_key").all();
+    db.prepare(`INSERT INTO transactions
+      (month,transaction_date,type,category_key,category,counterparty,product,amount,unified_product_name)
+      VALUES ('2026-01','2026-01-02','支出',?,'餐饮基础','旧商户','旧商品',12.5,'项目甲')`).run(category);
+    db.prepare(`INSERT INTO auto_rules
+      (transaction_type,keyword,category_key,unified_product_name,min_minor,max_minor)
+      VALUES ('支出','旧商品',?,'项目甲',0,9007199254740991)`).run(category);
+    db.prepare(`INSERT INTO operation_logs
+      (operation_id,created_at,actor,operation_type,source_page,selection_json,
+       total_count,success_count,skipped_count,failure_count,details_json)
+      VALUES ('legacy-merge','2026-01-03T00:00:00.000Z','local-user','merge-transactions',
+       '记录/流水','[]',2,1,0,0,'{}')`).run();
+    db.close();
+
+    expect(DatabaseManager.inspect(path)).toMatchObject({
+      valid: false,
+      migration_required: true,
+      validation: { schema_version: SCHEMA18_VERSION }
+    });
+    const manager = new DatabaseManager(path);
+    const migrated = manager.open();
+    const categoryColumns = (migrated.prepare("PRAGMA table_xinfo(category_definitions)").all() as Array<{ name: string }>).map((column) => column.name);
+    expect(categoryColumns).not.toEqual(expect.arrayContaining(["necessity", "pattern", "is_big_ticket"]));
+    expect(migrated.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: CURRENT_SCHEMA_VERSION });
+    expect(migrated.prepare("SELECT product,unified_product_name,amount FROM transactions").get())
+      .toEqual({ product: "旧商品", unified_product_name: "项目甲", amount: 12.5 });
+    expect(migrated.prepare("SELECT keyword,unified_product_name FROM auto_rules").get())
+      .toEqual({ keyword: "旧商品", unified_product_name: "项目甲" });
+    expect(migrated.prepare("SELECT operation_type FROM operation_logs").get())
+      .toEqual({ operation_type: "merge-transactions" });
+    expect(migrated.prepare("SELECT category_key,attribute_key FROM category_attributes ORDER BY category_key,attribute_key").all())
+      .toEqual(attributesBefore);
+    expect(manager.validate(true)).toMatchObject({ valid: true, schema_version: CURRENT_SCHEMA_VERSION });
+    expect(manager.lastMigrationReport).toMatchObject({ from_version: SCHEMA18_VERSION, to_version: CURRENT_SCHEMA_VERSION });
+
+    const snapshotName = readdirSync(join(dirname(path), "backups"))
+      .find((name) => name.startsWith(`before-schema${CURRENT_SCHEMA_VERSION}-`) && name.endsWith(".db"));
+    expect(snapshotName).toBeTruthy();
+    const snapshot = new DatabaseSync(join(dirname(path), "backups", snapshotName!), { readOnly: true });
+    expect(snapshot.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: SCHEMA18_VERSION });
+    expect(snapshot.prepare("SELECT necessity,pattern,is_big_ticket FROM category_definitions WHERE category_key=?").get(category))
+      .toMatchObject({ necessity: "必要", pattern: "日常", is_big_ticket: 0 });
+    snapshot.close();
+    manager.close();
   });
 });

@@ -94,9 +94,6 @@ describe("rule history workspace loading", () => {
           category_key: "food",
           name: "餐饮",
           transaction_type: "支出",
-          necessity: "必要",
-          pattern: "日常",
-          is_big_ticket: false,
           color: "#ffffff",
           is_active: true,
           sort_order: 0
@@ -104,9 +101,6 @@ describe("rule history workspace loading", () => {
           category_key: "other",
           name: "其他",
           transaction_type: "支出",
-          necessity: "可控",
-          pattern: "偶尔",
-          is_big_ticket: false,
           color: "#000000",
           is_active: true,
           sort_order: 1

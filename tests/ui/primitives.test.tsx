@@ -171,11 +171,12 @@ describe("editor issue presentation", () => {
     );
   });
 
-  it("keeps batch-operation errors on the stable localized message path", () => {
+  it("keeps month-state errors on the stable localized message path", () => {
     expect(messageFor(new AssetTrackError({
-      code: "operation.preview_draft_mismatch",
-      status: 409
-    }))).toContain("预览");
+      code: "month.locked",
+      status: 409,
+      params: { month: "2026-01" }
+    }))).toContain("已锁定");
   });
 });
 

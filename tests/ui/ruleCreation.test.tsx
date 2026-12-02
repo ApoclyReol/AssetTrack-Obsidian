@@ -22,9 +22,6 @@ const categories: CategoryDefinition[] = [{
   transaction_type: "支出",
   is_active: true,
   sort_order: 0,
-  necessity: "必要",
-  pattern: "周期",
-  is_big_ticket: false,
   color: "#123456"
 }];
 

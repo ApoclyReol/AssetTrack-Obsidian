@@ -154,7 +154,7 @@ export function CategoryDefinitionsTable({
     <div className="asset-track-section-actions">
       <button type="button" onClick={() => {
         const categoryKey = `cat-user-${crypto.randomUUID()}`;
-        const next: CategoryDefinition = { category_key: categoryKey, name: "", description: "", transaction_type: "支出", necessity: "不适用", pattern: "不适用", is_big_ticket: false, color: CATEGORY_RAINBOW[categories.length % CATEGORY_RAINBOW.length], is_active: true, sort_order: categories.length, attribute_keys: [] };
+        const next: CategoryDefinition = { category_key: categoryKey, name: "", description: "", transaction_type: "支出", color: CATEGORY_RAINBOW[categories.length % CATEGORY_RAINBOW.length], is_active: true, sort_order: categories.length, attribute_keys: [] };
         new CategoryEditorModal({ app, api, category: next, categories: [...categories, next],
           isNew: true,
           groups: attributeGroups, options: attributeOptions,

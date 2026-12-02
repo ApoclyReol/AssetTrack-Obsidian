@@ -118,12 +118,6 @@ export class ConfigurationWriteRepository {
       if (!["支出", "收入"].includes(row.transaction_type)) {
         throw new RepositoryValidationError({ code: "category.type_invalid" });
       }
-      if (!["必要", "可控", "不适用"].includes(row.necessity)) {
-        throw new RepositoryValidationError({ code: "category.necessity_invalid" });
-      }
-      if (!["周期", "日常", "偶尔", "不适用"].includes(row.pattern)) {
-        throw new RepositoryValidationError({ code: "category.pattern_invalid" });
-      }
       const old = existing.get(key);
       if (old && text(old.transaction_type) !== row.transaction_type) {
         const conflictingTransaction = db.prepare(`
@@ -163,18 +157,15 @@ export class ConfigurationWriteRepository {
       names.add(name);
       db.prepare(`
         INSERT INTO category_definitions
-          (category_key,name,transaction_type,necessity,pattern,
-           is_big_ticket,color,is_active,sort_order,description)
-        VALUES (?,?,?,?,?,?,?,?,?,?)
+          (category_key,name,transaction_type,color,is_active,sort_order,description)
+        VALUES (?,?,?,?,?,?,?)
         ON CONFLICT(category_key) DO UPDATE SET
           name=excluded.name,transaction_type=excluded.transaction_type,
-          necessity=excluded.necessity,pattern=excluded.pattern,
-          is_big_ticket=excluded.is_big_ticket,color=excluded.color,
+          color=excluded.color,
           is_active=excluded.is_active,sort_order=excluded.sort_order,
           description=excluded.description
       `).run(
-        key, name, row.transaction_type, row.necessity, row.pattern,
-        row.is_big_ticket ? 1 : 0, text(row.color) || categoryColor(index),
+        key, name, row.transaction_type, text(row.color) || categoryColor(index),
         row.is_active ? 1 : 0, Number(row.sort_order ?? index), text(row.description)
       );
       if (old && text(old.name) !== name) {

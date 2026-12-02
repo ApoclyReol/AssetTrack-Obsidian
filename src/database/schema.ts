@@ -13,11 +13,14 @@ export const SCHEMA12_VERSION = 12;
 export const SCHEMA13_VERSION = 13;
 export const SCHEMA16_VERSION = 16;
 export const SCHEMA17_VERSION = 17;
-export const CURRENT_SCHEMA_VERSION = 18;
+export const SCHEMA18_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
 // Unpublished local builds used these numbers before the release was consolidated.
 const DEVELOPMENT_RANGE_SCHEMA_VERSION = 14;
 const DEVELOPMENT_REWRITE_SCHEMA_VERSION = 15;
-export const BACKUP_FORMAT_VERSION = 13;
+export const BACKUP_FORMAT_VERSION = 14;
+
+const LEGACY_CATEGORY_COLUMNS = ["necessity", "pattern", "is_big_ticket"] as const;
 
 const REWRITE_MODE_COLUMN = "rewrite_empty_mode TEXT NOT NULL DEFAULT 'preserve' CHECK(rewrite_empty_mode IN ('preserve','clear'))";
 
@@ -156,7 +159,7 @@ export function registerSchemaFunctions(db: DatabaseSync): void {
   );
 }
 
-export const CATEGORY_METADATA = {
+const LEGACY_CATEGORY_METADATA = {
   "居住固定": { type: "支出", necessity: "必要", pattern: "周期" },
   "订阅服务": { type: "支出", necessity: "必要", pattern: "周期" },
   "餐饮基础": { type: "支出", necessity: "必要", pattern: "日常" },
@@ -173,6 +176,31 @@ export const CATEGORY_METADATA = {
   "临时收入": { type: "收入", necessity: "-", pattern: "-" },
   "异常/未分类": { type: "支出", necessity: "-", pattern: "-" }
 } as const;
+
+const CATEGORY_TRANSACTION_TYPES: Record<string, "支出" | "收入"> = {
+  "居住固定": "支出", "订阅服务": "支出", "餐饮基础": "支出", "餐饮改善": "支出",
+  "交通通勤": "支出", "日常必需": "支出", "生活品质": "支出", "大件大额": "支出",
+  "社交娱乐": "支出", "学习发展": "支出", "其他支出": "支出", "工资收入": "收入",
+  "奖金利息": "收入", "临时收入": "收入", "异常/未分类": "支出"
+};
+
+const DEFAULT_CATEGORY_ATTRIBUTES: Record<string, string[]> = {
+  "居住固定": ["attr-necessity-required", "attr-pattern-recurring"],
+  "订阅服务": ["attr-necessity-required", "attr-pattern-recurring"],
+  "餐饮基础": ["attr-necessity-required", "attr-pattern-daily"],
+  "餐饮改善": ["attr-necessity-controlled", "attr-pattern-daily"],
+  "交通通勤": ["attr-necessity-required", "attr-pattern-daily"],
+  "日常必需": ["attr-necessity-required", "attr-pattern-daily"],
+  "生活品质": ["attr-necessity-controlled", "attr-pattern-occasional"],
+  "大件大额": ["attr-necessity-controlled", "attr-pattern-occasional", "attr-scale-large"],
+  "社交娱乐": ["attr-necessity-controlled", "attr-pattern-occasional"],
+  "学习发展": ["attr-necessity-required", "attr-pattern-occasional"],
+  "其他支出": ["attr-necessity-controlled", "attr-pattern-occasional"],
+  "工资收入": ["attr-necessity-not-applicable", "attr-pattern-not-applicable"],
+  "奖金利息": ["attr-necessity-not-applicable", "attr-pattern-not-applicable"],
+  "临时收入": ["attr-necessity-not-applicable", "attr-pattern-not-applicable"],
+  "异常/未分类": ["attr-necessity-not-applicable", "attr-pattern-not-applicable"]
+};
 
 const SCHEMA13_TABLES = [
   "transactions",
@@ -321,12 +349,24 @@ const SCHEMA13_COLUMNS: Record<
 
 export const REQUIRED_COLUMNS: Record<(typeof REQUIRED_TABLES)[number], readonly string[]> = {
   ...SCHEMA13_COLUMNS,
+  category_definitions: SCHEMA13_COLUMNS.category_definitions.filter(
+    (column) => !LEGACY_CATEGORY_COLUMNS.includes(column as typeof LEGACY_CATEGORY_COLUMNS[number])
+  ),
   month_status: [...SCHEMA13_COLUMNS.month_status, "asset_account_keys", "asset_balances_saved"],
   transactions: [...SCHEMA13_COLUMNS.transactions, "unified_product_name", "import_id", "source_row"],
   debt_manager: [...SCHEMA13_COLUMNS.debt_manager, "import_id", "source_row"],
   auto_rules: ["id", "transaction_type", "keyword", "category_key", "unified_product_name", "min_minor", "max_minor"],
   statement_imports: ["id", "month", "filename", "digest", "content", "row_count"],
   debt_repayments: ["id", "debt_id", "date", "amount", "import_id", "source_row"]
+};
+
+const SCHEMA18_REQUIRED_COLUMNS: Record<(typeof REQUIRED_TABLES)[number], readonly string[]> = {
+  ...REQUIRED_COLUMNS,
+  category_definitions: SCHEMA13_COLUMNS.category_definitions
+};
+
+export const DISALLOWED_COLUMNS: Partial<Record<(typeof REQUIRED_TABLES)[number], readonly string[]>> = {
+  category_definitions: LEGACY_CATEGORY_COLUMNS
 };
 
 export const REQUIRED_INDEXES = [
@@ -537,14 +577,6 @@ export const REQUIRED_CHECK_CONSTRAINTS: readonly RequiredCheckConstraint[] = [
     expression: "CHECK(transaction_type IN ('支出','收入'))"
   },
   {
-    table: "category_definitions",
-    expression: "CHECK(necessity IN ('必要','可控','不适用'))"
-  },
-  {
-    table: "category_definitions",
-    expression: "CHECK(pattern IN ('周期','日常','偶尔','不适用'))"
-  },
-  {
     table: "account_definitions",
     expression: "CHECK(account_type IN ('cash','investment'))"
   },
@@ -715,8 +747,11 @@ export function canMigrateSchema(db: DatabaseSync): boolean {
       && !tableColumns(db, "month_status").includes("asset_account_keys")
       && REQUIRED_TABLES.every((table) => {
         const columns = tableColumns(db, table);
-        return REQUIRED_COLUMNS[table].every((column) => ["asset_account_keys", "asset_balances_saved"].includes(column) || columns.includes(column));
+        return SCHEMA18_REQUIRED_COLUMNS[table].every((column) => ["asset_account_keys", "asset_balances_saved"].includes(column) || columns.includes(column));
       }))
+    || (version === SCHEMA18_VERSION && REQUIRED_TABLES.every((table) =>
+      SCHEMA18_REQUIRED_COLUMNS[table].every((column) => tableColumns(db, table).includes(column))
+    ))
     || (version === DEVELOPMENT_RANGE_SCHEMA_VERSION && hasPreviousRuleLayout(db, ["rewrite_empty_mode"]))
     || (version === DEVELOPMENT_REWRITE_SCHEMA_VERSION && hasPreviousColumns(db, []));
 }
@@ -1229,7 +1264,11 @@ function createTaxonomyTables(db: DatabaseSync): void {
   `);
 }
 
-function seedTaxonomy(db: DatabaseSync, preserveLegacyAttributes = true): void {
+function seedTaxonomy(
+  db: DatabaseSync,
+  preserveLegacyAttributes = true,
+  legacyCategoryColumnsExist = true
+): void {
   const groups = [
     ["attr-group-necessity", "必要性", 0],
     ["attr-group-pattern", "消费频率", 1],
@@ -1257,7 +1296,7 @@ function seedTaxonomy(db: DatabaseSync, preserveLegacyAttributes = true): void {
     VALUES (?,?,?,1,?)
   `);
   options.forEach((row) => optionInsert.run(...row));
-  const categoryRows = preserveLegacyAttributes
+  const categoryRows = preserveLegacyAttributes && legacyCategoryColumnsExist
     ? db.prepare(
       "SELECT category_key,necessity,pattern,is_big_ticket FROM category_definitions"
     ).all() as Array<Record<string, unknown>>
@@ -1284,7 +1323,7 @@ function seedTaxonomy(db: DatabaseSync, preserveLegacyAttributes = true): void {
     if (pattern) relationInsert.run(categoryKey, pattern);
     if (Number(row.is_big_ticket ?? 0) === 1) relationInsert.run(categoryKey, "attr-scale-large");
   });
-  if (!preserveLegacyAttributes) {
+  if (!preserveLegacyAttributes && legacyCategoryColumnsExist) {
     // Schema 12 keeps the old columns only as a compatibility bridge for
     // older callers and backups.  A user who chose "clear" must not retain
     // the old semantic values in that bridge after migration.
@@ -1297,6 +1336,16 @@ function seedTaxonomy(db: DatabaseSync, preserveLegacyAttributes = true): void {
     INSERT OR IGNORE INTO tags(tag_key,name,description,color,is_active,sort_order)
     VALUES ('tag-travel','旅行','跨分类记录一次旅行的相关支出。','#7c3aed',1,0)
   `).run();
+}
+
+function seedDefaultCategoryAttributes(db: DatabaseSync): void {
+  const insert = db.prepare(
+    "INSERT OR IGNORE INTO category_attributes(category_key,attribute_key) VALUES (?,?)"
+  );
+  for (const [name, keys] of Object.entries(DEFAULT_CATEGORY_ATTRIBUTES)) {
+    const category = categoryKey(name);
+    keys.forEach((key) => insert.run(category, key));
+  }
 }
 
 function migrateSchema11To12InTransaction(db: DatabaseSync, preserveLegacyAttributes = true): SchemaMigrationReport {
@@ -1629,10 +1678,9 @@ export function migrateSchemaToCurrent(
           const issues = upgradeStatementSchema(db);
           upgradeMonthAssetAccounts(db);
           validateStatementMigration(db, counts);
-          reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
+          reports.push({ from_version: version, to_version: SCHEMA18_VERSION,
             category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
             preserved_row_counts: { ...preserved, ...counts }, issues });
-          complete = true;
           break;
         }
         case SCHEMA16_VERSION: {
@@ -1641,10 +1689,9 @@ export function migrateSchemaToCurrent(
           upgradeKeywordExpressions(db);
           upgradeMonthAssetAccounts(db);
           validateStatementMigration(db, counts);
-          reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
+          reports.push({ from_version: version, to_version: SCHEMA18_VERSION,
             category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
             preserved_row_counts: { ...preserved, ...counts }, issues: [] });
-          complete = true;
           break;
         }
         case SCHEMA17_VERSION: {
@@ -1652,12 +1699,15 @@ export function migrateSchemaToCurrent(
           const counts = statementMigrationCounts(db);
           upgradeMonthAssetAccounts(db);
           validateStatementMigration(db, counts);
-          reports.push({ from_version: version, to_version: CURRENT_SCHEMA_VERSION,
+          reports.push({ from_version: version, to_version: SCHEMA18_VERSION,
             category_count: preserved.category_definitions, rule_count: preserved.auto_rules,
             preserved_row_counts: { ...preserved, ...counts }, issues: [] });
-          complete = true;
           break;
         }
+        case SCHEMA18_VERSION:
+          reports.push(migrateSchema18To19InTransaction(db));
+          complete = true;
+          break;
         case SCHEMA11_VERSION:
           reports.push(migrateSchema11To12InTransaction(db, options.preserveLegacyAttributes ?? true));
           break;
@@ -1799,11 +1849,76 @@ function upgradeMonthAssetAccounts(db: DatabaseSync): void {
     UPDATE month_status SET asset_balances_saved=1,
       asset_account_keys=(SELECT keys FROM rosters WHERE rosters.month=month_status.month)
     WHERE month IN (SELECT month FROM rosters);
-    PRAGMA user_version=${CURRENT_SCHEMA_VERSION};
+    PRAGMA user_version=${SCHEMA18_VERSION};
   `);
 }
 
-export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION | typeof SCHEMA16_VERSION | typeof SCHEMA17_VERSION | typeof CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION): void {
+function migrateSchema18To19InTransaction(db: DatabaseSync): SchemaMigrationReport {
+  const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+  const report: SchemaMigrationReport = {
+    from_version: SCHEMA18_VERSION,
+    to_version: CURRENT_SCHEMA_VERSION,
+    category_count: 0,
+    rule_count: 0,
+    preserved_row_counts: migrationRowCounts(db),
+    issues: []
+  };
+  if (version !== SCHEMA18_VERSION || !canMigrateSchema(db)) {
+    report.issues.push({
+      code: "legacy_schema_invalid",
+      message: `只支持从 schema ${SCHEMA18_VERSION} 升级完整数据库结构，当前版本为 ${version}`,
+      rule_ids: []
+    });
+    throw new SchemaMigrationError(report);
+  }
+  const counts = statementMigrationCounts(db);
+  report.category_count = Number(report.preserved_row_counts.category_definitions ?? 0);
+  report.rule_count = Number(report.preserved_row_counts.auto_rules ?? 0);
+  const categoryAttributes = db.prepare(
+    "SELECT category_key,attribute_key FROM category_attributes ORDER BY category_key,attribute_key"
+  ).all() as Array<{ category_key: string; attribute_key: string }>;
+  db.exec(`
+    PRAGMA defer_foreign_keys=ON;
+    CREATE TABLE category_definitions_schema19 (
+      category_key TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      description TEXT NOT NULL DEFAULT '',
+      transaction_type TEXT NOT NULL CHECK(transaction_type IN ('支出','收入')),
+      color TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+    INSERT INTO category_definitions_schema19
+      (category_key,name,description,transaction_type,color,is_active,sort_order)
+    SELECT category_key,name,description,transaction_type,color,is_active,sort_order
+      FROM category_definitions;
+    DROP TABLE category_definitions;
+    ALTER TABLE category_definitions_schema19 RENAME TO category_definitions;
+    PRAGMA user_version=${CURRENT_SCHEMA_VERSION};
+  `);
+  const restoreAttribute = db.prepare(
+    "INSERT INTO category_attributes(category_key,attribute_key) VALUES (?,?)"
+  );
+  categoryAttributes.forEach(({ category_key, attribute_key }) =>
+    restoreAttribute.run(category_key, attribute_key)
+  );
+  // SQLite keeps a deferred-counter for DROP TABLE's implicit delete, even
+  // after the replacement parent and cascaded attribute rows are restored.
+  // Reset that counter only after the explicit foreign-key check is clean.
+  validateStatementMigration(db, counts);
+  const migratedRuleCount = Number((db.prepare("SELECT COUNT(*) AS count FROM auto_rules").get() as { count: number }).count);
+  if (migratedRuleCount !== report.rule_count) {
+    throw new AssetTrackError({
+      code: "database.migration_validation_failed",
+      status: 422,
+      params: { rowCountMismatch: "auto_rules", expected: report.rule_count, actual: migratedRuleCount }
+    });
+  }
+  db.exec("PRAGMA defer_foreign_keys=OFF");
+  return report;
+}
+
+export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION | typeof SCHEMA16_VERSION | typeof SCHEMA17_VERSION | typeof SCHEMA18_VERSION | typeof CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION): void {
   registerSchemaFunctions(db);
   db.exec(`
     CREATE TABLE category_definitions (
@@ -1811,9 +1926,10 @@ export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION 
       name TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL DEFAULT '',
       transaction_type TEXT NOT NULL CHECK(transaction_type IN ('支出','收入')),
+      ${version === CURRENT_SCHEMA_VERSION ? "" : `
       necessity TEXT NOT NULL CHECK(necessity IN ('必要','可控','不适用')),
       pattern TEXT NOT NULL CHECK(pattern IN ('周期','日常','偶尔','不适用')),
-      is_big_ticket INTEGER NOT NULL DEFAULT 0,
+      is_big_ticket INTEGER NOT NULL DEFAULT 0,`}
       color TEXT NOT NULL,
       is_active INTEGER NOT NULL DEFAULT 1,
       sort_order INTEGER NOT NULL DEFAULT 0
@@ -1937,7 +2053,7 @@ export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION 
       locked_at TEXT,
       updated_at TEXT,
       fixed_assets_initialized INTEGER NOT NULL DEFAULT 0,
-      revision INTEGER NOT NULL DEFAULT 0${version === CURRENT_SCHEMA_VERSION ? ", asset_account_keys TEXT, asset_balances_saved INTEGER NOT NULL DEFAULT 0" : ""}
+      revision INTEGER NOT NULL DEFAULT 0${version === CURRENT_SCHEMA_VERSION || version === SCHEMA18_VERSION ? ", asset_account_keys TEXT, asset_balances_saved INTEGER NOT NULL DEFAULT 0" : ""}
     );
     CREATE INDEX idx_transactions_month ON transactions(month);
     CREATE INDEX idx_transactions_type ON transactions(type);
@@ -1956,28 +2072,34 @@ export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION 
     CREATE INDEX idx_operation_logs_created ON operation_logs(created_at, id);
   `);
   createTaxonomyTables(db);
-  const insert = db.prepare(`
-    INSERT INTO category_definitions
-      (category_key, name, transaction_type, necessity, pattern,
-       is_big_ticket, color, is_active, sort_order, description)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-  `);
-  Object.entries(CATEGORY_METADATA)
+  const legacyCategorySchema = version !== CURRENT_SCHEMA_VERSION;
+  const insert = legacyCategorySchema
+    ? db.prepare(`
+      INSERT INTO category_definitions
+        (category_key, name, transaction_type, necessity, pattern,
+         is_big_ticket, color, is_active, sort_order, description)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `)
+    : db.prepare(`
+      INSERT INTO category_definitions
+        (category_key, name, transaction_type, color, is_active, sort_order, description)
+      VALUES (?, ?, ?, ?, 1, ?, ?)
+    `);
+  Object.entries(legacyCategorySchema ? LEGACY_CATEGORY_METADATA : CATEGORY_TRANSACTION_TYPES)
     .sort(([left], [right]) => left.localeCompare(right))
     .forEach(([name, metadata], order) => {
-      insert.run(
-        categoryKey(name),
-        name,
-        metadata.type,
-        metadata.necessity === "必要" || metadata.necessity === "可控"
-          ? metadata.necessity : "不适用",
-        ["周期", "日常", "偶尔"].includes(metadata.pattern)
-          ? metadata.pattern : "不适用",
-        "is_big_ticket" in metadata && metadata.is_big_ticket ? 1 : 0,
-        categoryColor(order),
-        order,
-        ""
-      );
+      if (legacyCategorySchema) {
+        const legacy = metadata as typeof LEGACY_CATEGORY_METADATA[keyof typeof LEGACY_CATEGORY_METADATA];
+        insert.run(
+          categoryKey(name), name, legacy.type,
+          legacy.necessity === "必要" || legacy.necessity === "可控" ? legacy.necessity : "不适用",
+          ["周期", "日常", "偶尔"].includes(legacy.pattern) ? legacy.pattern : "不适用",
+          "is_big_ticket" in legacy && legacy.is_big_ticket ? 1 : 0,
+          categoryColor(order), order, ""
+        );
+      } else {
+        insert.run(categoryKey(name), name, String(metadata), categoryColor(order), order, "");
+      }
     });
   const account = db.prepare(`
     INSERT INTO account_definitions
@@ -1986,7 +2108,8 @@ export function createSchema(db: DatabaseSync, version: typeof SCHEMA13_VERSION 
   `);
   account.run("cash-default", "默认现金账户", "cash", 0);
   account.run("investment-default", "默认理财账户", "investment", 1);
-  seedTaxonomy(db);
+  seedTaxonomy(db, legacyCategorySchema, legacyCategorySchema);
+  if (!legacyCategorySchema) seedDefaultCategoryAttributes(db);
   if (version !== SCHEMA13_VERSION) createStatementTables(db);
   db.exec(`PRAGMA user_version=${version}`);
 }

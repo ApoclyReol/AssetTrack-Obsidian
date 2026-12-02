@@ -43,7 +43,7 @@ bash scripts/smoke_test_plugin.sh build
 
 ```text
 src/domain/                             财务计算、账单解析、规则和校验
-src/database/                           schema 13、连接管理和 Repository
+src/database/                           schema 19、连接管理和 Repository
 src/services/                           本地 Service、备份恢复
 src/ui/、src/views/                     React 界面与 ItemView
 scripts/                                插件构建、安装和冒烟
@@ -54,6 +54,7 @@ docs/technical/                        设计、开发、验证、发行与历�
 
 ## 当前开发状态
 
+- 当前本地迭代为 v3.0.0-pre.7，尚未发布。schema 18→19 移除分类表旧字段；当前 schema 19 / 备份格式 14。流水规则仍直接写入并刷新，旧批量编辑和流水合并的领域写入路径已删除；历史审计记录保留为只读数据。
 - v2.3.5 已正式发布，汇总自由选月、规则与合并简化、流水三分区和集中编辑、同页分类设计及统一年／月分析。用户验收、main 和 tag 三平台 CI、Release 标题、三文件哈希及来源证明均通过。schema 13 / 备份格式 12，见 `docs/technical/logs/release-v2.3.5.md`。
 - 本地 v2.3.0～v2.3.4 为本轮迭代记录，最终汇入 v2.3.5。原记录保留各阶段代码、界面检查和用户反馈范围。
 

@@ -56,7 +56,7 @@
 ```text
 src/domain/              财务计算、账单解析、规则和质检
 src/application/         跨层结构化错误协议
-src/database/            schema 18、DatabaseManager 和 Repository
+src/database/            schema 19、DatabaseManager 和 Repository
 src/services/            UI Service、备份恢复和原生对话框
 src/types/               按领域拆分的持久化、分析和操作协议
 src/ui/、src/views/      React、能力端口适配与 ItemView
@@ -130,13 +130,13 @@ build/
 - `bash scripts/smoke_test_plugin.sh build` 验证标准三文件、桌面标记、无 sidecar 和
   `node:sqlite` 最小读写链；CI 和 Release 均执行这项门禁。
 
-测试覆盖 schema 18、受支持的历史迁移链、中文路径、WAL、整体事务、revision、冻结 golden、
+测试覆盖 schema 19、受支持的历史迁移链、中文路径、WAL、整体事务、revision、冻结 golden、
 标准账单 CSV/XLSX/XLS、备份恢复、读取窗口边界、跨 10 年的 5 万笔流水和数据库锁释放。恢复和写入只能使用隔离
 Vault 与合成数据库。
 
 ## 数据库版本边界
 
-当前数据库使用 schema 18，备份格式为 13。3.0 升级流程、支持的旧账本迁移、保护快照及字段转换见
+当前数据库使用 schema 19，备份格式为 14。3.0 升级流程、支持的旧账本迁移、保护快照及字段转换见
 [`docs/product/upgrade-3.md`](../product/upgrade-3.md) 和当前 schema 实现；此处不再把 schema 12 的迁移口径当作当前状态。
 数据库写入仍必须经过 `DatabaseManager`、Repository 事务、revision 与完整性校验。历史 schema 迁移细节保留在对应发行日志中。
 

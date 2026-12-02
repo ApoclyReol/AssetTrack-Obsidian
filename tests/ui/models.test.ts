@@ -64,9 +64,6 @@ describe("real-time analysis model", () => {
       category_key: "salary",
       name: "工资收入",
       transaction_type: "收入",
-      necessity: "不适用",
-      pattern: "不适用",
-      is_big_ticket: false,
       color: "#D94F45",
       is_active: true,
       sort_order: 0

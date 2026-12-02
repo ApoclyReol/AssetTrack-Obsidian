@@ -1,19 +1,6 @@
-import type { SavedRule } from "./rules";
-import type { Transaction } from "./transactions";
-
 export type OperationKind =
-  | "merge-transactions"
   | "apply-rules"
-  | "bulk-edit-counterparty"
-  | "bulk-edit-product"
-  | "bulk-edit-category"
-  | "bulk-add-tag"
-  | "bulk-remove-tag"
-  | "bulk-replace-tags"
   | "create-rule"
-  | "income-to-daifu"
-  | "daifu-to-income"
-  | "ai-classification"
   | "save-categories"
   | "save-rules"
   | "remove-taxonomy"
@@ -31,7 +18,7 @@ export interface OperationAuditContext {
   metadata?: Record<string, unknown>;
 }
 
-export interface OperationPreviewChange {
+export interface OperationAuditChange {
   transaction_id: number | null;
   transaction_key?: string;
   month: string;
@@ -42,7 +29,7 @@ export interface OperationPreviewChange {
   rule_ids?: number[];
 }
 
-export interface OperationPreview {
+export interface OperationAuditRecord {
   operation_id: string;
   actor?: string;
   operation_type: OperationKind;
@@ -52,15 +39,9 @@ export interface OperationPreview {
   change_count: number;
   skipped_count: number;
   failure_count: number;
-  changes: OperationPreviewChange[];
-  protected_count?: number;
+  changes: OperationAuditChange[];
   rule_ids?: number[];
   metadata?: Record<string, unknown>;
-}
-
-export interface OperationResult extends OperationPreview {
-  completed_at: string;
-  success_count: number;
 }
 
 export interface OperationLogSummary {
@@ -74,39 +55,7 @@ export interface OperationLogSummary {
   success_count: number;
   skipped_count: number;
   failure_count: number;
-  preview_only?: boolean;
 }
 
 export type TransactionBusinessTab = "outgoing" | "incoming" | "investment";
 export type OperationBusinessTab = TransactionBusinessTab | "all";
-export type TransactionViewMode = "detail" | "product" | "counterparty";
-
-export interface TransactionOperationRequest {
-  month: string;
-  operation_type: OperationKind;
-  transaction_ids: number[];
-  transaction_keys?: string[];
-  expected_revision: number;
-  source_page: string;
-  business_tab?: OperationBusinessTab;
-  target_value?: string;
-  target_category_key?: string | null;
-  target_tag_key?: string;
-  target_tag_keys?: string[];
-  target_type?: "收入" | "代付";
-  rules_revision?: number;
-  protected_transaction_ids?: number[];
-  protected_transaction_keys?: string[];
-  include_protected?: boolean;
-}
-
-export interface TransactionOperationPreviewRequest extends TransactionOperationRequest {
-  rows: Transaction[];
-  rules?: SavedRule[];
-  rules_revision?: number;
-}
-
-export interface PendingOperationLog {
-  preview: OperationPreview;
-  selection: string[];
-}

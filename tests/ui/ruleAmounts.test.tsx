@@ -11,7 +11,7 @@ import type { CategoryDefinition } from "../../src/types/configuration";
 import { setTestLanguage } from "../mocks/obsidian";
 
 const category: CategoryDefinition = { category_key: "subscription", name: "订阅服务", transaction_type: "支出", is_active: true,
-  sort_order: 0, necessity: "必要", pattern: "周期", is_big_ticket: false, color: "#123456" };
+  sort_order: 0, color: "#123456" };
 const initial: SavedRule = { ...EMPTY_RULE_AMOUNT, transaction_type: "支出", match_scope: "merchant", counterparty: "平台", product: "",
   category_key: category.category_key, category: category.name };
 afterEach(() => { cleanup(); setTestLanguage("zh-CN"); });

@@ -444,16 +444,6 @@ function structuredErrorText(
         chinese: "分类收支类型只能是收入或支出。",
         english: "A category type must be Income or Expense."
       };
-    case "category.necessity_invalid":
-      return {
-        chinese: "分类必要性无效。",
-        english: "The category necessity value is invalid."
-      };
-    case "category.pattern_invalid":
-      return {
-        chinese: "分类消费频率无效。",
-        english: "The category spending frequency is invalid."
-      };
     case "category.type_change_referenced":
       return {
         chinese: `分类“${paramText(params, "name")}”已有不匹配的历史引用，不能改变收支类型。`,
@@ -581,29 +571,6 @@ function structuredErrorText(
       return {
         chinese: "借款还清日期不能早于发生日期。",
         english: "A debt paid date cannot be earlier than its start date."
-      };
-    case "operation.logs_section_required":
-      return {
-        chinese: "操作日志只能随流水区块一起提交。",
-        english: "Operation logs can only be submitted with the transaction section."
-      };
-    case "operation.preview_selection_mismatch":
-    case "operation.preview_metadata_mismatch":
-    case "operation.preview_ids_mismatch":
-    case "operation.preview_counts_changed":
-    case "operation.preview_month_mismatch":
-    case "operation.preview_row_deleted":
-    case "operation.preview_row_missing":
-    case "operation.preview_fields_missing":
-    case "operation.preview_status_changed":
-    case "operation.preview_change_mismatch":
-    case "operation.preview_draft_mismatch":
-    case "operation.preview_uncategorized_changed":
-    case "operation.preview_category_changed":
-    case "operation.preview_tag_changed":
-      return {
-        chinese: "流水操作预览已失效，请重新生成后再保存。",
-        english: "The transaction operation preview is no longer valid. Generate it again before saving."
       };
     case "category.attribute_invalid":
       return {
@@ -973,8 +940,6 @@ function englishError(raw: string): string {
     "流水质检未通过": "Transaction validation failed.",
     "分类 key 和名称不能为空或重复": "Category keys and names must be present and unique.",
     "分类收支类型只能是收入或支出": "A category type must be Income or Expense.",
-    "分类必要性无效": "The category necessity value is invalid.",
-    "分类消费频率无效": "The category spending frequency is invalid.",
     "账户 key、名称或类型无效或重复": "Account keys, names, and types must be valid and unique.",
     "已有账户不能改变现金/理财类型": "An existing account cannot switch between cash and investment.",
     "流水 id 不属于当前月份或重复": "A transaction ID is duplicated or does not belong to the current month.",

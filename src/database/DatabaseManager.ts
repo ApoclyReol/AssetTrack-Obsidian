@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
   CURRENT_SCHEMA_VERSION,
+  DISALLOWED_COLUMNS,
   REQUIRED_COLUMNS,
   REQUIRED_CHECK_CONSTRAINTS,
   REQUIRED_FOREIGN_KEYS,
@@ -173,18 +174,26 @@ function schemaValidation(db: DatabaseSync, full: boolean): SchemaValidation {
     })
   );
   const invalidColumns = Object.fromEntries(
-    Object.entries(REQUIRED_GENERATED_COLUMNS).flatMap(([table, columns]) => {
-      if (missingTables.includes(table as typeof REQUIRED_TABLES[number])) return [];
-      const columnInfo = db.prepare(`PRAGMA table_xinfo("${table}")`).all() as Array<{
-        name: string;
-        hidden?: number;
-      }>;
-      const invalid = columns.filter((column) => {
-        const info = columnInfo.find((candidate) => candidate.name === column);
-        return !info || info.hidden !== (column.startsWith("match_amount_") ? 2 : 3);
-      });
-      return invalid.length ? [[table, invalid]] : [];
-    })
+    [
+      ...Object.entries(REQUIRED_GENERATED_COLUMNS).flatMap(([table, columns]) => {
+        if (missingTables.includes(table as typeof REQUIRED_TABLES[number])) return [];
+        const columnInfo = db.prepare(`PRAGMA table_xinfo("${table}")`).all() as Array<{
+          name: string;
+          hidden?: number;
+        }>;
+        const invalid = columns.filter((column) => {
+          const info = columnInfo.find((candidate) => candidate.name === column);
+          return !info || info.hidden !== (column.startsWith("match_amount_") ? 2 : 3);
+        });
+        return invalid.length ? [[table, invalid] as const] : [];
+      }),
+      ...Object.entries(DISALLOWED_COLUMNS).flatMap(([table, columns]) => {
+        if (!columns || missingTables.includes(table as typeof REQUIRED_TABLES[number])) return [];
+        const actual = new Set((db.prepare(`PRAGMA table_xinfo("${table}")`).all() as Array<{ name: string }>).map((row) => row.name));
+        const present = columns.filter((column) => actual.has(column));
+        return present.length ? [[table, present] as const] : [];
+      })
+    ]
   );
   const indexRows = REQUIRED_INDEX_DEFINITIONS.flatMap((definition) => {
     if (missingTables.includes(definition.table)) return [];

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ruleCategoryType } from "../../domain/rules";
-import { transactionTypesForTab } from "../../domain/transactionOperations";
+import { transactionTypesForTab } from "../../domain/transactionTabs";
 import { businessLabel, t } from "../../i18n";
 import type { CategoryDefinition, TagDefinition } from "../../types/configuration";
 import type { TransactionBusinessTab } from "../../types/operations";

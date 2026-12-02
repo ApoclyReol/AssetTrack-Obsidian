@@ -1,8 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type {
   OperationLogSummary,
-  OperationPreview,
-  OperationResult
+  OperationAuditRecord
 } from "../types/operations";
 import { text, type Row } from "./repositoryPrimitives";
 
@@ -17,14 +16,10 @@ function safeJson(value: unknown): string {
 export class OperationLogRepository {
   write(
     db: DatabaseSync,
-    result: OperationPreview | OperationResult,
-    selection: string[],
-    identityMap?: Map<string, number>
+    result: OperationAuditRecord,
+    selection: string[]
   ): void {
-    const completedAt = "completed_at" in result ? result.completed_at : new Date().toISOString();
-    const successCount = "success_count" in result
-      ? result.success_count
-      : result.change_count;
+    const completedAt = new Date().toISOString();
     db.prepare(`
       INSERT INTO operation_logs
         (operation_id,created_at,actor,operation_type,source_page,business_tab,
@@ -39,7 +34,7 @@ export class OperationLogRepository {
       result.business_tab ?? null,
       safeJson(selection),
       result.total_count,
-      successCount,
+      result.change_count,
       result.skipped_count,
       result.failure_count,
       safeJson({
@@ -48,11 +43,8 @@ export class OperationLogRepository {
         business_tab: result.business_tab ?? null,
         selection,
         changes: result.changes,
-        protected_count: result.protected_count ?? 0,
         rule_ids: result.rule_ids ?? [],
-        metadata: { ...result.metadata,
-          ...(result.operation_type === "merge-transactions" ? { result_ids: Object.fromEntries(identityMap ?? []) } : {})
-        }
+        metadata: result.metadata ?? {}
       })
     );
   }
@@ -66,14 +58,6 @@ export class OperationLogRepository {
       ORDER BY created_at DESC,id DESC
       LIMIT ?
     `).all(bounded) as Row[]).map((row) => {
-      let previewOnly = false;
-      try {
-        const details = JSON.parse(text(row.details_json)) as Record<string, unknown>;
-        const metadata = details.metadata;
-        previewOnly = Boolean(metadata && typeof metadata === "object" && (metadata as Record<string, unknown>).preview_only);
-      } catch {
-        previewOnly = false;
-      }
       return {
         operation_id: text(row.operation_id),
         created_at: text(row.created_at),
@@ -84,8 +68,7 @@ export class OperationLogRepository {
         total_count: Number(row.total_count ?? 0),
         success_count: Number(row.success_count ?? 0),
         skipped_count: Number(row.skipped_count ?? 0),
-        failure_count: Number(row.failure_count ?? 0),
-        preview_only: previewOnly
+        failure_count: Number(row.failure_count ?? 0)
       };
     });
   }

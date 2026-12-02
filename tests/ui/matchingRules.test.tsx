@@ -12,9 +12,6 @@ const categories: CategoryDefinition[] = [
     name: "餐饮",
     description: "",
     transaction_type: "支出",
-    necessity: "必要",
-    pattern: "日常",
-    is_big_ticket: false,
     color: "#ffffff",
     is_active: true,
     sort_order: 0
@@ -24,9 +21,6 @@ const categories: CategoryDefinition[] = [
     name: "交通",
     description: "",
     transaction_type: "支出",
-    necessity: "可控",
-    pattern: "日常",
-    is_big_ticket: false,
     color: "#000000",
     is_active: true,
     sort_order: 1

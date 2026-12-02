@@ -9,9 +9,6 @@ import type { RulesDraftMode } from "../constants";
 import type {
   RuleWorkspace
 } from "../types/rules";
-import type {
-  PendingOperationLog
-} from "../types/operations";
 
 export interface MonthEditorDraftSnapshot {
   kind: "transactions";
@@ -19,7 +16,6 @@ export interface MonthEditorDraftSnapshot {
   workspace: MonthWorkspace;
   categories: CategoryDefinition[];
   issues: Array<Record<string, unknown>>;
-  pending_operation_logs?: PendingOperationLog[];
   active_section?: MonthSection;
   dirty_sections?: MonthSection[];
 }

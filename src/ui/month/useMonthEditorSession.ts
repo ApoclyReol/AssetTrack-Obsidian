@@ -20,14 +20,11 @@ import type {
   MonthWorkspace
 } from "../../types/month";
 import type {
-  PendingOperationLog
-} from "../../types/operations";
-import type {
   SavedRule
 } from "../../types/rules";
 import type { MonthEditorPort } from "../../services/ports";
 import { t } from "../../i18n";
-import { transactionTab } from "../../domain/transactionOperations";
+import { transactionTab } from "../../domain/transactionTabs";
 import type {
   EditorDraftSnapshot,
   MonthEditorDraftSnapshot
@@ -72,7 +69,6 @@ export interface MonthEditorSession {
   setState: Dispatch<SetStateAction<OperationState>>;
   dirtySections: MonthSection[];
   dirtySectionsRef: MutableRefObject<MonthSection[]>;
-  pendingOperationLogsRef: MutableRefObject<PendingOperationLog[]>;
   transactionResetVersion: number;
   load: () => Promise<void>;
   commitLedgerRecord: (write: () => Promise<MonthWorkspace>) => Promise<void>;
@@ -126,9 +122,6 @@ export function useMonthEditorSession({
       : initialDraft
         ? [...MONTH_SECTIONS]
         : []
-  );
-  const pendingOperationLogsRef = useRef<PendingOperationLog[]>(
-    initialDraft?.pending_operation_logs ? clone(initialDraft.pending_operation_logs) : []
   );
   const lastDataVersion = useRef(dataVersion);
   const skipNextDataVersion = useRef(false);
@@ -185,7 +178,6 @@ export function useMonthEditorSession({
       workspace: clone(next),
       categories: clone(categories),
       issues: clone(nextIssues),
-      pending_operation_logs: clone(pendingOperationLogsRef.current),
       active_section: activeSection,
       dirty_sections: [...nextDirtySections]
     });
@@ -209,7 +201,6 @@ export function useMonthEditorSession({
       setRulesRevision(ruleData.rules_revision);
       setIssues(validation.issues);
       setDirtySections([]);
-      pendingOperationLogsRef.current = [];
       dirtySectionsRef.current = [];
       setTransactionResetVersion((value) => value + 1);
       onSessionChange(null);
@@ -413,7 +404,6 @@ export function useMonthEditorSession({
         next.investment_accounts = current.investment_accounts;
       } else if (activeSection === "transactions") {
         next.transactions = current.transactions;
-        pendingOperationLogsRef.current = [];
         const ruleData = await api.ruleWorkspaceShell();
         if (!mounted.current || sequence !== requestSequence.current) return;
         if (generation !== draftGeneration.current) {
@@ -443,9 +433,6 @@ export function useMonthEditorSession({
       }
       if (!mounted.current || sequence !== requestSequence.current
         || generation !== draftGeneration.current) return;
-      if (activeSection === "transactions") {
-        pendingOperationLogsRef.current = [];
-      }
       dispatchDraft({ type: "reset", workspace: clone(next) });
       draftGeneration.current += 1;
       setIssues(nextIssues);
@@ -475,7 +462,6 @@ export function useMonthEditorSession({
     const sequence = ++requestSequence.current;
     const generation = draftGeneration.current;
     const saveDraft = clone(draft);
-    const operationLogs = clone(pendingOperationLogsRef.current);
     validationSequence.current += 1;
     setState({ kind: "pending", message: t("检查流水…", "Checking transactions…") });
     try {
@@ -508,8 +494,7 @@ export function useMonthEditorSession({
         transactions: saveDraft.transactions,
         fixed_assets: saveDraft.fixed_assets,
         debt_revision: saveDraft.debt_revision,
-        debts: saveDraft.debts,
-        operation_logs: operationLogs
+        debts: saveDraft.debts
       });
       let persistedIssues: Array<Record<string, unknown>> = found;
       let postSaveValidationMessage: string | null = null;
@@ -530,7 +515,6 @@ export function useMonthEditorSession({
       draftGeneration.current += 1;
       setIssues(persistedIssues);
       setDirtySections([]);
-      pendingOperationLogsRef.current = [];
       dirtySectionsRef.current = [];
       setTransactionResetVersion((value) => value + 1);
       onSessionChange(null);
@@ -573,7 +557,6 @@ export function useMonthEditorSession({
     const sequence = ++requestSequence.current;
     const generation = draftGeneration.current;
     const saveDraft = clone(draft);
-    const operationLogs = clone(pendingOperationLogsRef.current);
     validationSequence.current += 1;
     setState({
       kind: "pending",
@@ -612,8 +595,7 @@ export function useMonthEditorSession({
         request = {
           expected_revision: saveDraft.revision,
           section,
-          transactions: saveDraft.transactions,
-          operation_logs: operationLogs
+          transactions: saveDraft.transactions
         };
       } else if (section === "debts") {
         request = {
@@ -663,30 +645,11 @@ export function useMonthEditorSession({
         setState({ kind: "error", message });
         return false;
       }
-      // The month revision covers every section, while an operation preview
-      // describes transaction rows only. Saving assets/debts/fixed assets
-      // therefore rebases pending transaction audit previews to the new month
-      // revision instead of making an otherwise valid preview unusable. This
-      // must happen only after the generation check, otherwise a new preview
-      // created during the save could be rebound to the old save.
-      if (section !== "transactions" && pendingOperationLogsRef.current.length > 0) {
-        pendingOperationLogsRef.current = pendingOperationLogsRef.current.map((entry) => ({
-          ...entry,
-          preview: {
-            ...entry.preview,
-            metadata: {
-              ...(entry.preview.metadata ?? {}),
-              expected_revision: saved.revision
-            }
-          }
-        }));
-      }
       dispatchDraft({ type: "reset", workspace: clone(next) });
       draftGeneration.current += 1;
       if (persistedIssues) setIssues(persistedIssues);
       setDirtySections(nextDirtySections);
       if (section === "transactions") {
-        pendingOperationLogsRef.current = [];
         setTransactionResetVersion((value) => value + 1);
       }
       dirtySectionsRef.current = nextDirtySections;
@@ -752,7 +715,6 @@ export function useMonthEditorSession({
       workspace: clone(draft),
       categories: clone(categories),
       issues: clone(issues),
-      pending_operation_logs: clone(pendingOperationLogsRef.current),
       active_section: activeSection,
       dirty_sections: [...dirtySectionsRef.current]
     };
@@ -772,7 +734,6 @@ export function useMonthEditorSession({
     setState,
     dirtySections,
     dirtySectionsRef,
-    pendingOperationLogsRef,
     transactionResetVersion,
     load,
     commitLedgerRecord,

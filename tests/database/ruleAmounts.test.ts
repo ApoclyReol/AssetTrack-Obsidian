@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { fixture } from "./databaseTestFixtures";
 import { categoryKey } from "../../src/database/schema";
 import { EMPTY_RULE_AMOUNT } from "../../src/domain/ruleAmounts";
-import { previewTransactionMerge } from "../../src/domain/transactionMerge";
 import type { SavedRule } from "../../src/types/rules";
 
 const base: SavedRule = {
@@ -88,21 +87,5 @@ describe("amount range persistence and read models", () => {
     expect(() => insert.run(base.category_key, 2.5, 200)).toThrow();
     expect(() => insert.run(base.category_key, 100, Number.MAX_SAFE_INTEGER + 1)).toThrow();
     insert.run(base.category_key, 200, 200);
-  });
-
-  it("merges differing amounts selected by one range and treats the total as an ordinary amount", async () => {
-    const { repository, month } = await monthWithPrices([2, 3]);
-    await repository.saveRules(repository.rules().revision, [{ ...base, match_amount_min_minor: 200, match_amount_max_minor: 300 }]);
-    const keys = month.transactions.map((row) => `id:${row.id}`);
-    const merge = previewTransactionMerge({ month: month.month, rows: month.transactions, group_by: "counterparty",
-      groups: [{ transaction_keys: keys }], expected_revision: month.revision });
-    const result = await repository.saveMonthSection(month.month, { section: "transactions", expected_revision: month.revision,
-      transactions: merge.rows, operation_logs: [{ preview: merge.preview, selection: keys }] });
-    expect(result.transactions).toHaveLength(1);
-    expect(result.transactions[0]).toMatchObject({ transaction_date: "2026-10-01", product: "", amount: 5 });
-    expect(repository.rules().rows[0].occurrences).toBe(0);
-    const applied = await repository.applyRules(month.month);
-    expect(applied).toMatchObject({ changed_count: 0, workspace: { revision: result.revision } });
-    expect(applied.workspace.transactions[0]).toMatchObject({ amount: 5, product: "" });
   });
 });

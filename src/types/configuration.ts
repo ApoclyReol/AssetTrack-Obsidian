@@ -45,12 +45,6 @@ export interface CategoryDefinition {
   category_key: string;
   name: string;
   transaction_type: "支出" | "收入";
-  /** Deprecated schema 11 storage field; use attribute_keys for behavior. */
-  necessity: "必要" | "可控" | "不适用";
-  /** Deprecated schema 11 storage field; use attribute_keys for behavior. */
-  pattern: "周期" | "日常" | "偶尔" | "不适用";
-  /** Deprecated schema 11 storage field; use attribute_keys for behavior. */
-  is_big_ticket: boolean;
   color: string;
   is_active: boolean;
   sort_order: number;

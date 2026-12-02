@@ -136,7 +136,7 @@ const SCHEMA13_CONFIG = [
   }
 ] as const;
 
-const CONFIG = [
+const SCHEMA18_CONFIG = [
   ...SCHEMA13_CONFIG.map((config) => {
     if (config.name === "auto_rules") return { ...config,
       columns: ["id", "transaction_type", "keyword", "category_key", "unified_product_name", "min_minor", "max_minor"] };
@@ -150,6 +150,16 @@ const CONFIG = [
   { name: "debt_repayments", filename: "debt_repayments_backup.csv",
     columns: ["id", "debt_id", "date", "amount", "import_id", "source_row"] }
 ];
+
+const CONFIG = SCHEMA18_CONFIG.map((config) => {
+  if (config.name === "category_definitions") {
+    return { ...config, columns: config.columns.filter((column) => !["necessity", "pattern", "is_big_ticket"].includes(column)) };
+  }
+  if (config.name === "month_status") {
+    return { ...config, columns: [...config.columns, "asset_account_keys", "asset_balances_saved"] };
+  }
+  return config;
+});
 
 // Schema 11 complete backups contain the first ten tables. They remain
 // readable so a user can verify and restore an old backup through the same
@@ -713,6 +723,7 @@ export class BackupService {
           fail("backup.manifest_unreadable", { cause: String(error) });
         }
         if (manifest.format_version !== BACKUP_FORMAT_VERSION
+          && manifest.format_version !== 13
           && manifest.format_version !== 12
           && manifest.format_version !== 11
           && manifest.format_version !== 10
@@ -727,6 +738,7 @@ export class BackupService {
       const version = sourceInspection.validation?.schema_version;
       const fullV13 = version === 13;
       const configs = manifest === null && sourceInspection.valid ? CONFIG : legacyManifest ? LEGACY_CONFIG
+        : (manifest?.format_version === 13 || (manifest === null && version === 18)) ? SCHEMA18_CONFIG
         : (manifest?.format_version === 12 || (manifest === null && (version === 15 || fullV13))) ? SCHEMA13_CONFIG
         : (manifest?.format_version === 9 || (manifest === null && version === 12)) ? PRE_AMOUNT_CONFIG
         : (manifest?.format_version === 10 || (manifest === null && version === 13)) ? PRE_RANGE_CONFIG

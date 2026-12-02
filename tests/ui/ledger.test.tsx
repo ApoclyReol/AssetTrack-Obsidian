@@ -122,7 +122,7 @@ it("uses the same right-hand columns in both tables and saves inline fields on a
 it("keeps directly editable project fields and announces the full count under a tag filter", async () => {
   const save = vi.fn<(edit: TransactionProjectEdit) => Promise<void>>().mockResolvedValue(undefined);
   const food: CategoryDefinition = { category_key: "food", name: "餐饮", transaction_type: "支出", is_active: true,
-    sort_order: 0, necessity: "不适用", pattern: "不适用", is_big_ticket: false, color: "#123456" };
+    sort_order: 0, color: "#123456" };
   render(<TransactionLedger rows={[first, { ...second, tag_keys: [] }]} categories={[food]} tags={[trip]} tab="outgoing"
     drilldown={{ dimension: "tag", key: "trip", label: "旅行" }} onSaveProject={save}
     onSource={vi.fn()} disabled={false} />);

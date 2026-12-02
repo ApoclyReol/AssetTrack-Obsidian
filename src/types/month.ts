@@ -5,7 +5,6 @@ import type {
 } from "./configuration";
 import type { IncomeComparison, MonthlyCalculation, SpendingComparison } from "./analysis";
 import type { Transaction } from "./transactions";
-import type { PendingOperationLog } from "./operations";
 import type { AttributeGroup, AttributeOption, TagDefinition } from "./configuration";
 import type { ReadWindow } from "./readWindows";
 
@@ -78,26 +77,22 @@ export type MonthSectionSaveRequest =
       replace_account_list?: boolean;
       cash_accounts: CashAccountBalance[];
       investment_accounts: InvestmentAccountBalance[];
-      operation_logs?: PendingOperationLog[];
     }
   | {
       expected_revision: number;
       section: "transactions";
       transactions: Transaction[];
-      operation_logs?: PendingOperationLog[];
     }
   | {
       expected_revision: number;
       section: "debts";
       debt_revision: number;
       debts: DebtRecord[];
-      operation_logs?: PendingOperationLog[];
     }
   | {
       expected_revision: number;
       section: "fixed_assets";
       fixed_assets: FixedAsset[];
-      operation_logs?: PendingOperationLog[];
     };
 
 export interface CurrentAsset {

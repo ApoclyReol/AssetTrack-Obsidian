@@ -8,9 +8,6 @@ const categories: CategoryDefinition[] = [{
   category_key: "cat-food",
   name: "餐饮基础",
   transaction_type: "支出",
-  necessity: "必要",
-  pattern: "日常",
-  is_big_ticket: false,
   color: "#00aaff",
   is_active: true,
   sort_order: 0

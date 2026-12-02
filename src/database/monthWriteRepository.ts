@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { inheritMonthAssetAccounts, monthAssetAccountKeys, storeMonthAssetAccounts } from "./monthAssetAccounts";
-import { validateMergeLogs } from "./mergeWriteValidation";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   CashAccountBalance,
@@ -12,13 +11,9 @@ import type {
   MonthSectionSaveRequest
 } from "../types/month";
 import type {
-  OperationPreviewChange,
-  PendingOperationLog
-} from "../types/operations";
-import type {
   Transaction, TransactionEdit, TransactionProjectEdit
 } from "../types/transactions";
-import { transactionKey, transactionTab } from "../domain/transactionOperations";
+import { transactionTab } from "../domain/transactionTabs";
 import { ruleCategoryType } from "../domain/rules";
 import { projectGroupingLabel, transactionProjectKey } from "../domain/transactionLabels";
 import { finiteNumber, positiveAmountCents } from "../domain/money";
@@ -249,290 +244,10 @@ export class MonthWriteRepository {
     return this.normalizedTransactions(db, month, input).issues;
   }
 
-  /**
-   * Reconcile an operation preview against the canonical rows immediately
-   * before the monthly transaction write. The UI preview is only a proposal:
-   * ids, rule revision, protection metadata and before-values are checked again
-   * inside the same write transaction, and the audit payload is rebuilt from
-   * the rows that are actually submitted.
-   */
-  validateOperationLogs(
-    db: DatabaseSync,
-    month: string,
-    input: Transaction[],
-    logs: PendingOperationLog[] = []
-  ): PendingOperationLog[] {
-    if (!logs.length) return [];
-    const current = rows(db.prepare(`
-      SELECT id,month,transaction_date,type,category_key,category,counterparty,product,source,account_key,amount,unified_product_name,import_id,source_row,
-             COALESCE((SELECT json_group_array(tag_key) FROM transaction_tags tt WHERE tt.transaction_id=transactions.id),'[]') AS tag_keys
-      FROM transactions WHERE month=? ORDER BY id
-    `).all(month)).map(transactionFromRow);
-    if (logs.some((entry) => entry.preview.operation_type === "merge-transactions")) {
-      // Validate ordinary operation targets even when their rows are consumed by a later merge.
-      for (const entry of logs) {
-        this.validateOperationTarget(db, entry.preview.operation_type, entry.preview.metadata ?? {}, entry.preview.changes);
-        if (entry.preview.operation_type === "merge-transactions") {
-          const before = entry.preview.metadata?.draft_before;
-          if (!Array.isArray(before) || this.normalizedTransactions(db, month, before as Transaction[]).issues.some((issue) => issue.blocking)) {
-            throw new RepositoryValidationError({ code: "transaction.validation_failed" });
-          }
-        }
-      }
-      return validateMergeLogs(month, current, input, logs,
-        this.context.rules(db).revision,
-        this.context.getRevision(month, db));
-    }
-    const currentById = new Map(current.flatMap((row) =>
-      typeof row.id === "number" ? [[row.id, row] as const] : []
-    ));
-    const virtualById = new Map(currentById);
-    const virtualByKey = new Map<string, Transaction>();
-    const submittedById = new Map(input.flatMap((row) =>
-      typeof row.id === "number" ? [[row.id, row] as const] : []
-    ));
-    const submittedByKey = new Map(input.map((row, index) => [transactionKey(row, index), row] as const));
-    const rulesRevision = this.context.rules(db).revision;
-    const currentRevision = this.context.getRevision(month, db);
-    const reconciled: PendingOperationLog[] = [];
-    const touchedIds = new Set<number>();
-    const touchedKeys = new Set<string>();
-    for (const entry of logs) {
-      const metadata = entry.preview.metadata ?? {};
-      const expectedRulesRevision = metadata.rules_revision;
-      if (typeof expectedRulesRevision === "number"
-        && Number.isFinite(expectedRulesRevision)
-        && expectedRulesRevision !== rulesRevision) {
-        throw new RevisionConflictError(expectedRulesRevision, rulesRevision);
-      }
-      const expectedRevision = Number(metadata.expected_revision);
-      if (metadata.expected_revision !== undefined
-        && (!Number.isFinite(expectedRevision) || expectedRevision !== currentRevision)) {
-        throw new RevisionConflictError(
-          Number.isFinite(expectedRevision) ? expectedRevision : 0,
-          currentRevision
-        );
-      }
-      const selection = new Set(entry.selection);
-      const rawChangeKeys = entry.preview.changes.map((change) =>
-        change.transaction_key ?? (change.transaction_id === null ? "" : `id:${change.transaction_id}`)
-      );
-      if (rawChangeKeys.some((key) => !key)
-        || new Set(rawChangeKeys).size !== rawChangeKeys.length
-        || !sameStringSet(selection, new Set(rawChangeKeys))) {
-        throw new RepositoryValidationError({ code: "operation.preview_selection_mismatch" });
-      }
-      const metadataKeys = Array.isArray(metadata.transaction_keys)
-        ? metadata.transaction_keys.filter((value): value is string => typeof value === "string")
-        : [];
-      if (metadataKeys.length && !sameStringSet(selection, new Set(metadataKeys))) {
-        throw new RepositoryValidationError({ code: "operation.preview_metadata_mismatch" });
-      }
-      const declaredIds = Array.isArray(metadata.transaction_ids)
-        ? metadata.transaction_ids.filter((value): value is number => typeof value === "number")
-        : [];
-      const changeIds = entry.preview.changes.flatMap((change) =>
-        change.transaction_id === null ? [] : [change.transaction_id]
-      );
-      if (declaredIds.length && !sameNumberSet(new Set(declaredIds), new Set(changeIds))) {
-        throw new RepositoryValidationError({ code: "operation.preview_ids_mismatch" });
-      }
-      const declaredCounts = {
-        total_count: entry.preview.changes.length,
-        change_count: entry.preview.changes.filter((change) => change.status === "change").length,
-        skipped_count: entry.preview.changes.filter((change) => change.status === "skip").length,
-        failure_count: entry.preview.changes.filter((change) => change.status === "failure").length,
-        protected_count: entry.preview.changes.filter((change) => change.reason === "位于本次保护范围").length
-      };
-      if (entry.preview.total_count !== declaredCounts.total_count
-        || entry.preview.change_count !== declaredCounts.change_count
-        || entry.preview.skipped_count !== declaredCounts.skipped_count
-        || entry.preview.failure_count !== declaredCounts.failure_count
-        || (entry.preview.protected_count ?? declaredCounts.protected_count) !== declaredCounts.protected_count) {
-        throw new RepositoryValidationError({ code: "operation.preview_counts_changed" });
-      }
-      this.validateOperationTarget(db, entry.preview.operation_type, metadata, entry.preview.changes);
-      const changes = entry.preview.changes.map((change) => {
-        if (change.month && change.month !== month) {
-          throw new RepositoryValidationError({ code: "operation.preview_month_mismatch" });
-        }
-        const key = change.transaction_key ?? (change.transaction_id === null ? "" : `id:${change.transaction_id}`);
-        const canonical = change.transaction_id === null
-          ? virtualByKey.get(key)
-          : virtualById.get(change.transaction_id);
-        if (change.transaction_id !== null && !currentById.has(change.transaction_id)) {
-          throw new RepositoryValidationError({ code: "operation.preview_row_deleted" });
-        }
-        const submitted = change.transaction_id !== null
-          ? submittedById.get(change.transaction_id)
-          : submittedByKey.get(change.transaction_key ?? "");
-        if (!submitted) {
-          throw new RepositoryValidationError({ code: "operation.preview_row_missing" });
-        }
-        if (!hasOperationFields(change.before) || !hasOperationFields(change.after)) {
-          throw new RepositoryValidationError({ code: "operation.preview_fields_missing" });
-        }
-        if (canonical && !matchesExpectedFields(canonical, change.before)) {
-          throw new RevisionConflictError(
-            metadata.expected_revision === undefined
-              ? 0
-              : Number(metadata.expected_revision),
-            currentRevision
-          );
-        }
-        const after = change.after;
-        const changed = !sameJson(change.before, after);
-        if ((change.status === "skip" || change.status === "failure") && changed) {
-          throw new RepositoryValidationError({ code: "operation.preview_status_changed" });
-        }
-        if (change.status === "change" && !changed) {
-          throw new RepositoryValidationError({ code: "operation.preview_change_mismatch" });
-        }
-        const status: OperationPreviewChange["status"] = change.status === "failure"
-          ? "failure"
-          : changed ? "change" : "skip";
-        const nextVirtual = transactionFromOperationFields(after, canonical ?? submitted);
-        if (change.transaction_id !== null) {
-          virtualById.set(change.transaction_id, nextVirtual);
-          touchedIds.add(change.transaction_id);
-        }
-        else if (key) virtualByKey.set(key, nextVirtual);
-        if (change.transaction_id === null) touchedKeys.add(key);
-        return {
-          ...change,
-          transaction_key: key,
-          before: canonical ? operationFields(canonical) : change.before,
-          after,
-          status,
-          reason: status === "skip"
-            ? change.reason ?? "保存前后没有字段变化"
-            : change.reason
-        };
-      });
-      const preview = {
-        ...entry.preview,
-        total_count: changes.length,
-        change_count: changes.filter((change) => change.status === "change").length,
-        skipped_count: changes.filter((change) => change.status === "skip").length,
-        failure_count: changes.filter((change) => change.status === "failure").length,
-        protected_count: changes.filter((change) => change.reason === "位于本次保护范围").length,
-        changes,
-        metadata: {
-          ...metadata,
-          expected_revision: currentRevision,
-          committed_from_canonical_rows: true
-        }
-      };
-      reconciled.push({ ...entry, preview });
-    }
-    for (const id of touchedIds) {
-      const expected = virtualById.get(id);
-      const actual = submittedById.get(id);
-      if (!expected || !actual || !sameJson(operationFields(expected), operationFields(actual))) {
-        throw new RepositoryValidationError({ code: "operation.preview_draft_mismatch" });
-      }
-    }
-    for (const key of touchedKeys) {
-      const expected = virtualByKey.get(key);
-      const actual = submittedByKey.get(key);
-      if (!expected || !actual || !sameJson(operationFields(expected), operationFields(actual))) {
-        throw new RepositoryValidationError({ code: "operation.preview_draft_mismatch" });
-      }
-    }
-    return reconciled;
-  }
-
-  private validateOperationTarget(
-    db: DatabaseSync,
-    operationType: string,
-    metadata: Record<string, unknown>,
-    changes: OperationPreviewChange[]
-  ): void {
-    if (operationType === "bulk-add-tag"
-      || operationType === "bulk-remove-tag"
-      || operationType === "bulk-replace-tags") {
-      const tags = new Map(
-        rows(db.prepare("SELECT tag_key,is_active FROM tags").all())
-          .map((row) => [text(row.tag_key), boolean(row.is_active)] as const)
-      );
-      const targetKeys = operationType === "bulk-replace-tags" || (Array.isArray(metadata.target_tag_keys) && metadata.target_tag_keys.length > 0)
-        ? [...new Set((Array.isArray(metadata.target_tag_keys) ? metadata.target_tag_keys : [])
-            .map((value) => text(value)).filter(Boolean))]
-        : [text(metadata.target_tag_key)];
-      const targetIsInvalid = targetKeys.some((key) => !key
-        || !tags.has(key)
-        || (operationType !== "bulk-remove-tag" && tags.get(key) !== true));
-      if (targetIsInvalid) {
-        throw new RepositoryValidationError({ code: "transaction.tag.invalid_target" });
-      }
-      for (const change of changes) {
-        if (change.status === "skip" && change.reason === "位于本次保护范围") continue;
-        const before = operationTagKeys(change.before.tag_keys);
-        const after = operationTagKeys(change.after.tag_keys);
-        const expected = operationType === "bulk-add-tag"
-          ? [...new Set([...before, ...targetKeys])]
-          : operationType === "bulk-remove-tag"
-            ? before.filter((key) => !targetKeys.includes(key))
-            : targetKeys;
-        if ([...after].some((key) => !tags.has(key))
-          || !sameStringSet(new Set(after), new Set(expected))) {
-          throw new RepositoryValidationError({ code: "operation.preview_tag_changed" });
-        }
-      }
-      return;
-    }
-    if (operationType !== "bulk-edit-category") return;
-    const targetKey = text(metadata.target_category_key);
-    const targetValue = text(metadata.target_value);
-    const category = this.context.categoryDefinitions(db).find((row) => row.category_key === targetKey);
-    const isUncategorized = !targetKey && !targetValue;
-    const selectedTypes = new Set<string>();
-    if (isUncategorized) {
-      for (const change of changes) {
-        const type = scalarOperationText(change.before.type, "");
-        const categoryType = type === "代付" ? "支出" : type;
-        if (categoryType !== "支出" && categoryType !== "收入") {
-          throw new RepositoryValidationError({ code: "transaction.category.invalid_selection" });
-        }
-        selectedTypes.add(categoryType);
-        if (selectedTypes.size > 1) {
-          throw new RepositoryValidationError({ code: "transaction.category.mixed_types" });
-        }
-        if (scalarOperationText(change.after.category_key, "")
-          || scalarOperationText(change.after.category, "")) {
-          throw new RepositoryValidationError({ code: "operation.preview_uncategorized_changed" });
-        }
-      }
-      return;
-    }
-    if (!category || !category.is_active) {
-      throw new RepositoryValidationError({ code: "transaction.category.invalid_target" });
-    }
-    for (const change of changes) {
-      const type = scalarOperationText(change.before.type, "");
-      const categoryType = type === "代付" ? "支出" : type;
-      if (categoryType !== "支出" && categoryType !== "收入") {
-        throw new RepositoryValidationError({ code: "transaction.category.invalid_selection" });
-      }
-      selectedTypes.add(categoryType);
-      if (selectedTypes.size > 1) {
-        throw new RepositoryValidationError({ code: "transaction.category.mixed_types" });
-      }
-      if (category.transaction_type !== categoryType) {
-        throw new RepositoryValidationError({ code: "transaction.category.mismatched_target" });
-      }
-      if (scalarOperationText(change.after.category_key, "") !== targetKey
-        || scalarOperationText(change.after.category, "") !== category.name) {
-        throw new RepositoryValidationError({ code: "operation.preview_category_changed" });
-      }
-    }
-  }
-
   private saveTransactionRows(
     db: DatabaseSync,
     month: string,
     input: Transaction[],
-    identityMap?: Map<string, number>,
     single = false
   ): void {
     const normalized = this.normalizedTransactions(db, month, input, single);
@@ -570,7 +285,6 @@ export class MonthWriteRepository {
         submitted.add(id);
         update.run(...values, id, month);
       }
-      if (row.client_id) identityMap?.set(row.client_id, Number(row.id));
       const transactionId = Number(row.id);
       deleteTags.run(transactionId);
       (row.tag_keys ?? []).forEach((tagKey) => insertTag.run(transactionId, tagKey));
@@ -617,7 +331,7 @@ export class MonthWriteRepository {
       import_id: null,
       source_row: null,
       unified_product_name: unifiedName
-    }], undefined, true);
+    }], true);
   }
 
   private editTransactionProject(db: DatabaseSync, month: string, edit: TransactionProjectEdit): void {
@@ -653,7 +367,6 @@ export class MonthWriteRepository {
       expected_revision: number;
       rows: DebtRecord[];
     },
-    identityMap?: Map<string, number>,
     replaceAccountList = false
   ): number {
     if (this.context.monthStatus(db, month)?.status === "locked") {
@@ -662,14 +375,14 @@ export class MonthWriteRepository {
     const current = this.context.checkMonthRevision(db, month, expectedRevision);
     if (debts) this.saveMonthDebtRows(db, month, debts.expected_revision, debts.rows);
     const accountKeys = this.saveAccountBalances(db, month, cashAccounts, investmentAccounts, replaceAccountList);
-    this.saveTransactionRows(db, month, transactions, identityMap);
+    this.saveTransactionRows(db, month, transactions);
     this.saveFixedAssets(db, month, fixedAssets);
     const revision = this.context.touchMonth(db, month, current, 1);
     storeMonthAssetAccounts(db, month, accountKeys);
     return revision;
   }
 
-  saveMonthSection(db: DatabaseSync, month: string, payload: MonthSectionSaveRequest, identityMap?: Map<string, number>): number {
+  saveMonthSection(db: DatabaseSync, month: string, payload: MonthSectionSaveRequest): number {
     if (this.context.monthStatus(db, month)?.status === "locked") {
       throw new RepositoryValidationError({ code: "month.locked", params: { month } });
     }
@@ -681,7 +394,7 @@ export class MonthWriteRepository {
           payload.replace_account_list === true);
         break;
       case "transactions":
-        this.saveTransactionRows(db, month, payload.transactions, identityMap);
+        this.saveTransactionRows(db, month, payload.transactions);
         break;
       case "debts":
         this.saveMonthDebtRows(db, month, payload.debt_revision, payload.debts);
@@ -1059,91 +772,4 @@ export class MonthWriteRepository {
       remove.run(id);
     }
   }
-}
-
-function operationFields(row: Transaction): Record<string, unknown> {
-  return {
-    transaction_date: row.transaction_date,
-    type: row.type,
-    account_key: row.account_key ?? null,
-    counterparty: row.counterparty ?? "",
-    product: row.product,
-    unified_product_name: row.unified_product_name ?? null,
-    source: row.source ?? "",
-    category_key: row.category_key ?? null,
-    category: row.category,
-    amount: row.amount,
-    // Tag order has no meaning; keep operation comparisons stable even when
-    // SQLite returns relation rows in a different index order.
-    tag_keys: [...new Set(row.tag_keys ?? [])].sort()
-  };
-}
-
-function sameJson(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
-function sameStringSet(left: Set<string>, right: Set<string>): boolean {
-  return left.size === right.size && [...left].every((value) => right.has(value));
-}
-
-function sameNumberSet(left: Set<number>, right: Set<number>): boolean {
-  return left.size === right.size && [...left].every((value) => right.has(value));
-}
-
-function hasOperationFields(value: Record<string, unknown>): boolean {
-  return [
-    "transaction_date",
-    "type",
-    "account_key",
-    "counterparty",
-    "product",
-    "source",
-    "category_key",
-    "category",
-    "amount"
-  ].every((key) => Object.prototype.hasOwnProperty.call(value, key));
-}
-
-function matchesExpectedFields(row: Transaction, expected: Record<string, unknown>): boolean {
-  const actual = operationFields(row);
-  return Object.entries(expected).every(([key, value]) => sameJson(actual[key], value));
-}
-
-function transactionFromOperationFields(
-  fields: Record<string, unknown>,
-  base: Transaction
-): Transaction {
-  return {
-    ...base,
-    transaction_date: scalarOperationText(fields.transaction_date, base.transaction_date),
-    type: scalarOperationText(fields.type, base.type),
-    account_key: fields.account_key === null || fields.account_key === undefined
-      ? null
-      : scalarOperationText(fields.account_key, base.account_key ?? ""),
-    counterparty: scalarOperationText(fields.counterparty, base.counterparty ?? ""),
-    product: scalarOperationText(fields.product, base.product),
-    unified_product_name: fields.unified_product_name === undefined ? base.unified_product_name
-      : scalarOperationText(fields.unified_product_name, "") || null,
-    source: scalarOperationText(fields.source, base.source ?? ""),
-    category_key: fields.category_key === null || fields.category_key === undefined
-      ? null
-      : scalarOperationText(fields.category_key, ""),
-    category: scalarOperationText(fields.category, base.category),
-    amount: Number(fields.amount ?? base.amount),
-    tag_keys: Object.prototype.hasOwnProperty.call(fields, "tag_keys")
-      ? (Array.isArray(fields.tag_keys)
-          ? [...new Set(fields.tag_keys.map((value) => text(value)).filter(Boolean))]
-          : [])
-      : [...new Set(base.tag_keys ?? [])]
-  };
-}
-
-function scalarOperationText(value: unknown, fallback: string): string {
-  return value === undefined || value === null ? fallback : text(value);
-}
-
-function operationTagKeys(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return [...new Set(value.map((item) => text(item)).filter(Boolean))];
 }

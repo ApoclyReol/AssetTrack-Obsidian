@@ -3,7 +3,7 @@
 > 文档角色：开发与维护。本文说明运行链、数据路径、生命周期和写入边界；用户无需阅读
 > 这些实现细节。
 
-> 当前版本边界：本文保留 schema 10–13 的迁移背景；当前实现为 schema 18 / 备份格式 13。
+> 当前版本边界：本文保留 schema 10–13 的迁移背景；当前实现为 schema 19 / 备份格式 14。
 > 3.0 升级及运行细节以[升级说明](../product/upgrade-3.md)、源码和当前发行记录为准。
 
 ## 国际化边界
@@ -12,7 +12,7 @@
 映射为 `zh-CN`，其他语言映射为英文。React 界面、Setting API、Modal、Notice
 和 Electron 原生文件选择器共享该入口。
 
-国际化只存在于展示层。Repository、Service、schema 18、标准账单解析和财务计算继续
+国际化只存在于展示层。Repository、Service、schema 19、标准账单解析和财务计算继续
 使用既有规范值；中文业务枚举在展示时映射为英文标签，提交时仍写入原规范值。
 结构化错误不再依赖中文原文反向匹配英文；跨层错误统一使用
 `AssetTrackError { code, status, params, cause }`，由 `i18n.ts` 根据错误码和参数渲染。
@@ -26,7 +26,7 @@ flowchart LR
     B --> C["AssetTrackService"]
     C --> D["TypeScript Repository"]
     D --> E["node:sqlite"]
-    E --> F["SQLite schema 18"]
+    E --> F["SQLite schema 19"]
 ```
 
 | 层 | 当前职责 |
@@ -76,7 +76,7 @@ SQLite 事实模型中并由同一 Service/Repository 管理；不得引入云�
 当前版本发布前请先升级到当前最新的 1.13.x 桌面版。
 
 插件 `data.json` 只保存数据目录、基础货币、金额格式和平账容差，不保存财务事实、账单列映射或 AI 配置。
-当前版本为 schema 18 / 备份格式 13；从 2.3.5 升级时的实际转换步骤见[3.0 升级说明](../product/upgrade-3.md)。
+当前版本为 schema 19 / 备份格式 14；从 2.3.5 升级时的实际转换步骤见[3.0 升级说明](../product/upgrade-3.md)。
 
 以下 schema 10–13 内容用于保留 2.x 迁移背景，不描述当前版本的升级目标：
 schema 10 在流水和自动规则中分别保存 `counterparty`；加仓、提现流水还通过可空的
@@ -125,7 +125,7 @@ schema 13 的五张 taxonomy 表由同一 Repository 事务和外键维护。
   `configurationWriteRepository.ts`，分类回溯和商品名称统一位于 `historyWriteRepository.ts`。
   规则读取进一步拆为 `ruleReportReadModel.ts` 和 `productHistoryReadModel.ts`，由
   `ruleHistoryReadModel.ts` facade 协调；操作审计写入位于 `operationLogRepository.ts`，
-  规则与操作日志校验契约位于 `src/domain/rules.ts` 与 `transactionOperations.ts`。所有写侧模块都接收 facade 传入的同一个
+  规则匹配与直接应用分别位于 `src/domain/rules.ts`、`src/domain/ruleApplication.ts`，流水类型分组位于 `transactionTabs.ts`。所有写侧模块都接收 facade 传入的同一个
   `DatabaseSync` 上下文；每个公开写入入口仍只调用一次 `manager.write()`，不得让子模块自行打开连接。
   UI 通过 `MonthEditorPort`、`ConfigurationEditorPort`、`AnalysisPort`、`BackupPort` 等能力端口依赖
   Service；`LocalAssetTrackService` 仍是唯一运行时实现，不拆成多个 Service 类；
@@ -133,9 +133,8 @@ schema 13 的五张 taxonomy 表由同一 Repository 事务和外键维护。
   Repository/分析模型，并触发数据版本失效，避免设置显示与分析结果使用不同口径；
 - 全局类型按 statement、transactions、month、configuration、rules、history、analysis 和 operations
   分域位于 `src/types/`，不保留一个重新导出全部类型的公共 barrel；
-- 结构化错误和请求级流水操作校验位于 `src/application/errors.ts` 与
-  `src/domain/transactionOperations.ts`，Repository 仍在事务内执行 revision、before/after 和
-  操作日志最终校验；
+- 结构化错误位于 `src/application/errors.ts`；规则结果在事务内从当前规范流水生成并直接写入，
+  Repository 仍校验 revision 和领域数据，操作日志与流水更新同事务提交；
 - 账单解析仍在主线程执行，尚未迁入 Worker；
 
 后续重构必须保持 schema、Service/Repository 接口、月度事务和标准账单导入契约稳定，
@@ -160,7 +159,7 @@ schema 13 的五张 taxonomy 表由同一 Repository 事务和外键维护。
   滚动和趋势抽样月份。
   商品编辑通过 `previewProductRename()` / `applyProductRename()` 只修改商品字段；分类迁移 Modal 直接使用
   `category_key` 加载源分类商品。所有商品历史只读取 `month_status.status='saved'` 的月份。
-  规则解析共享 `src/domain/rules.ts`，按收支类型和交易对手/商品三种作用域索引；旧 `RuleConflictGroup` 和规则覆盖诊断仍由
+规则解析共享 `src/domain/rules.ts`，按收支类型和交易对手/商品三种作用域索引；旧 `RuleConflictGroup` 和规则覆盖诊断仍由
   后端诊断模型派生，不新增数据库结构，也不作为当前数据健康页面的独立问题类型。
 - 分析、规则统计和历史统计只读取分类定义元数据；匹配规则页的流水数和最近月份由近 1 年统计结果回填，分类删除引用校验仍在写事务内按分类键检查全历史。
   分析页容器在进入年度/月度页面或切换年份、月份时预加载结果，并按“数据版本 + 查询键”复用内存缓存；年度、月度子组件只负责渲染，不再自行发起查询。月度分析使用独立的轻量 `monthOverview()` 读取入口，完整 `getMonth()` 只用于月度编辑器。
@@ -231,5 +230,5 @@ manifest.json
 styles.css
 ```
 
-金额匹配优先级及历史结构性操作校验见 [规则中心补充](11-rule-center-architecture.md)。
-其中独立汇总合并接口与合并来源说明是 v2 历史设计；当前流水页不提供物理合并入口，历史审计仍可读取。
+金额匹配优先级见 [规则中心补充](11-rule-center-architecture.md)。独立汇总合并接口与批量流水操作是 v2 历史设计，
+当前版本已移除对应写入和校验路径；数据库里的历史操作日志仍保留并可读取。

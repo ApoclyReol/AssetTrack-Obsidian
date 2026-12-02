@@ -59,10 +59,10 @@ import type {
   OperationLogSummary,
   OperationAuditContext,
   OperationKind,
-  OperationPreview
+  OperationAuditRecord
 } from "../types/operations";
 import { calculateMonthly } from "../domain/calculator";
-import { previewTransactionOperation } from "../domain/transactionOperations";
+import { buildRuleApplication } from "../domain/ruleApplication";
 import {
   isMonth,
   localMonth,
@@ -189,7 +189,7 @@ export class AssetTrackRepository {
     entity: "category" | "rule",
     operationType: Extract<OperationKind, "save-categories" | "save-rules">,
     audit: OperationAuditContext
-  ): OperationPreview {
+  ): OperationAuditRecord {
     const keyOf = (row: Row): string => entity === "category"
       ? text(row.category_key)
       : String(Number(row.id));
@@ -246,7 +246,7 @@ export class AssetTrackRepository {
     operationType: Extract<OperationKind, "history-category-backfill" | "history-product-rename" | "history-counterparty-rename">,
     audit: OperationAuditContext,
     metadata: Record<string, unknown>
-  ): OperationPreview {
+  ): OperationAuditRecord {
     const beforeById = new Map(before.map((row) => [Number(row.id), row]));
     const afterById = new Map(after.map((row) => [Number(row.id), row]));
     const ids = [...new Set([...beforeById.keys(), ...afterById.keys()])].sort((left, right) => left - right);
@@ -434,9 +434,6 @@ export class AssetTrackRepository {
       category_key: text(row.category_key),
       name: text(row.name),
       transaction_type: text(row.transaction_type) as CategoryDefinition["transaction_type"],
-      necessity: text(row.necessity) as CategoryDefinition["necessity"],
-      pattern: text(row.pattern) as CategoryDefinition["pattern"],
-      is_big_ticket: boolean(row.is_big_ticket),
       color: text(row.color),
       is_active: boolean(row.is_active),
       sort_order: Number(row.sort_order),
@@ -1206,20 +1203,9 @@ export class AssetTrackRepository {
       expected_revision: number;
       rows: DebtRecord[];
     },
-    operationLogs: Array<{
-      preview: OperationPreview;
-      selection: string[];
-    }> = [],
     replaceAccountList = false
   ): Promise<MonthWorkspace> {
     const result = await this.manager.write((db) => {
-      const canonicalOperationLogs = this.monthWrites.validateOperationLogs(
-        db,
-        month,
-        transactions,
-        operationLogs
-      );
-      const identityMap = new Map<string, number>();
       const nextRevision = this.monthWrites.saveMonth(
         db,
         month,
@@ -1229,11 +1215,7 @@ export class AssetTrackRepository {
         transactions,
         fixedAssets,
         debts,
-        identityMap,
         replaceAccountList
-      );
-      canonicalOperationLogs.forEach((entry) =>
-        this.operations.write(db, entry.preview, entry.selection, identityMap)
       );
       const workspace = this.getMonthFromDb(month, db);
       workspace.revision = nextRevision;
@@ -1248,20 +1230,7 @@ export class AssetTrackRepository {
     payload: MonthSectionSaveRequest
   ): Promise<MonthWorkspace> {
     const result = await this.manager.write((db) => {
-      const pendingOperationLogs = [
-        ...(payload.operation_logs ?? [])
-      ];
-      if (payload.section !== "transactions" && pendingOperationLogs.length) {
-        throw new RepositoryValidationError({ code: "operation.logs_section_required" });
-      }
-      const canonicalOperationLogs = payload.section === "transactions"
-        ? this.monthWrites.validateOperationLogs(db, month, payload.transactions, pendingOperationLogs)
-        : [];
-      const identityMap = new Map<string, number>();
-      const nextRevision = this.monthWrites.saveMonthSection(db, month, payload, identityMap);
-      canonicalOperationLogs.forEach((entry) =>
-        this.operations.write(db, entry.preview, entry.selection, identityMap)
-      );
+      const nextRevision = this.monthWrites.saveMonthSection(db, month, payload);
       const workspace = this.getMonthFromDb(month, db);
       workspace.revision = nextRevision;
       return workspace;
@@ -1454,37 +1423,26 @@ export class AssetTrackRepository {
       const revision = this.checkMonthRevision(db, month, Number(status?.revision ?? 0));
       const ruleData = this.ruleHistory.ruleWorkspaceShell(db);
       const transactions = this.monthTransactions(db, month);
-      const transactionIds = transactions.flatMap((row) => typeof row.id === "number" ? [row.id] : []);
-      const operation = previewTransactionOperation(transactions, {
+      const operation = buildRuleApplication(transactions, {
         month,
-        operation_type: "apply-rules",
-        transaction_ids: transactionIds,
         expected_revision: revision,
         rules_revision: ruleData.rules_revision,
-        source_page: "记录/流水",
-        business_tab: "all"
+        source_page: "记录/流水"
       }, ruleData.rules);
-      const pendingLog = {
-        preview: operation.preview,
-        selection: operation.preview.changes.map((change) =>
-          change.transaction_key ?? (change.transaction_id === null ? "" : `id:${change.transaction_id}`)
-        )
-      };
       let workspace: MonthWorkspace;
-      if (operation.preview.change_count > 0 || operation.preview.failure_count > 0) {
-        const logs = this.monthWrites.validateOperationLogs(db, month, operation.rows, [pendingLog]);
-        if (operation.preview.change_count > 0) {
+      if (operation.audit.change_count > 0 || operation.audit.failure_count > 0) {
+        const selection = operation.audit.changes.map((change) => change.transaction_key ?? "");
+        if (operation.audit.change_count > 0) {
           const nextRevision = this.monthWrites.saveMonthSection(db, month, {
             expected_revision: revision,
             section: "transactions",
             transactions: operation.rows,
-            operation_logs: logs
           });
-          logs.forEach((entry) => this.operations.write(db, entry.preview, entry.selection));
+          this.operations.write(db, operation.audit, selection);
           workspace = this.getMonthFromDb(month, db);
           workspace.revision = nextRevision;
         } else {
-          logs.forEach((entry) => this.operations.write(db, entry.preview, entry.selection));
+          this.operations.write(db, operation.audit, selection);
           workspace = this.getMonthFromDb(month, db);
         }
       } else {
@@ -1492,9 +1450,9 @@ export class AssetTrackRepository {
       }
       return {
         workspace,
-        changed_count: operation.preview.change_count,
-        skipped_count: operation.preview.skipped_count,
-        conflict_count: operation.preview.failure_count
+        changed_count: operation.audit.change_count,
+        skipped_count: operation.audit.skipped_count,
+        conflict_count: operation.audit.failure_count
       };
     });
     if (result.changed_count > 0) this.monthsCache = null;

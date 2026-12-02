@@ -57,7 +57,7 @@ afterAll(() => {
 describe("taxonomy selection window", () => {
   it("loads saved category attributes when the editor opens", async () => {
     const category: CategoryDefinition = { category_key: "food", name: "餐饮", description: "", transaction_type: "支出",
-      necessity: "不适用", pattern: "不适用", is_big_ticket: false, color: "#123456",
+      color: "#123456",
       is_active: true, sort_order: 0, attribute_keys: ["necessary"] };
     const api = { taxonomy: async () => ({ attribute_revision: 1, tag_revision: 1,
       groups: [{ group_key: "necessity", name: "必要性", selection_mode: "single", is_active: true, sort_order: 0 }],

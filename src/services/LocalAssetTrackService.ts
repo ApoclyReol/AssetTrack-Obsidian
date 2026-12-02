@@ -45,7 +45,7 @@ import type {
   Transaction, TransactionEdit
 } from "../types/transactions";
 import type { AnalysisRuntimeSettings } from "../types/settings";
-import type { OperationAuditContext, OperationPreview } from "../types/operations";
+import type { OperationAuditContext } from "../types/operations";
 import type {
   RuleCandidate,
   SavedRule,
@@ -168,10 +168,6 @@ export class LocalAssetTrackService implements AssetTrackService {
       fixed_assets: FixedAsset[];
       debt_revision?: number;
       debts?: MonthWorkspace["debts"];
-      operation_logs: Array<{
-        preview: OperationPreview;
-        selection: string[];
-      }>;
     }
   ): Promise<MonthWorkspace> {
     this.ready();
@@ -188,7 +184,6 @@ export class LocalAssetTrackService implements AssetTrackService {
             expected_revision: payload.debt_revision,
             rows: payload.debts
           },
-      payload.operation_logs,
       payload.replace_account_list
     );
   }
