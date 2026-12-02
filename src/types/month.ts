@@ -62,6 +62,13 @@ export interface MonthWorkspace {
   overview: MonthOverview;
 }
 
+export interface RuleApplicationResult {
+  workspace: MonthWorkspace;
+  changed_count: number;
+  skipped_count: number;
+  conflict_count: number;
+}
+
 export type MonthSection = "assets" | "transactions" | "debts" | "fixed_assets";
 
 export type MonthSectionSaveRequest =

@@ -33,7 +33,7 @@ function thrownCode(action: () => unknown): string {
 }
 
 describe("settings validation", () => {
-  it("normalizes valid settings and mapping profiles", () => {
+  it("normalizes valid settings and ignores retired CSV mappings", () => {
     const result = parseAssetTrackSettings({
       dataDirectory: " 财务//Asset_Track/ ",
       csvMappings: [{
@@ -51,7 +51,7 @@ describe("settings validation", () => {
     });
     expect(result.issues).toEqual([]);
     expect(result.settings.dataDirectory).toBe("财务/Asset_Track");
-    expect(result.settings.csvMappings).toHaveLength(1);
+    expect(result.settings).not.toHaveProperty("csvMappings");
   });
 
   it("falls back safely for malformed settings", () => {
@@ -61,12 +61,11 @@ describe("settings validation", () => {
     });
     expect(result.settings).toEqual({
       dataDirectory: "",
-      csvMappings: [],
       baseCurrency: "CNY",
       currencyFormat: "standard",
       reconciliationTolerance: 100
     });
-    expect(result.issues).toHaveLength(3);
+    expect(result.issues).toHaveLength(1);
   });
 });
 

@@ -31,9 +31,6 @@ import type {
   AnalysisRuntimeSettings,
   AssetTrackSettings
 } from "./types/settings";
-import type {
-  CsvMappingProfile
-} from "./types/csv";
 import {
   assertPathInsideVault,
   databaseVaultPath,
@@ -66,17 +63,7 @@ function desktopShell(): ReturnType<typeof loadElectronModule>["shell"] {
 }
 
 function cloneSettings(settings: AssetTrackSettings): AssetTrackSettings {
-  return {
-    ...settings,
-    csvMappings: settings.csvMappings.map((profile) => ({
-      ...profile,
-      mapping: {
-        ...profile.mapping,
-        type_values: { ...profile.mapping.type_values },
-        included_statuses: [...profile.mapping.included_statuses]
-      }
-    }))
-  };
+  return { ...settings };
 }
 
 function restoreSettings(
@@ -102,7 +89,7 @@ interface ServiceContext {
 }
 
 export default class AssetTrackPlugin extends Plugin {
-  settings: AssetTrackSettings = { ...DEFAULT_SETTINGS, csvMappings: [] };
+  settings: AssetTrackSettings = { ...DEFAULT_SETTINGS };
   api!: AssetTrackService;
   databaseState: DatabaseState = "unconfigured";
   databaseError: unknown = null;
@@ -618,31 +605,6 @@ export default class AssetTrackPlugin extends Plugin {
 
   notifyDataChanged(): void {
     this.dataListeners.forEach((listener) => listener());
-  }
-
-  csvMapping(signature: string): CsvMappingProfile | undefined {
-    return this.settings.csvMappings.find(
-      (profile) => profile.header_signature === signature
-    );
-  }
-
-  async saveCsvMapping(profile: CsvMappingProfile): Promise<void> {
-    await this.updateSettings((settings) => {
-      settings.csvMappings = [
-        ...settings.csvMappings.filter(
-          (item) => item.header_signature !== profile.header_signature
-        ),
-        profile
-      ].slice(-20);
-    });
-  }
-
-  async clearCsvMapping(signature: string): Promise<void> {
-    await this.updateSettings((settings) => {
-      settings.csvMappings = settings.csvMappings.filter(
-        (profile) => profile.header_signature !== signature
-      );
-    });
   }
 
   async openDataDirectory(): Promise<void> {

@@ -21,12 +21,13 @@ async function monthWithPrices(prices: number[]) {
 }
 
 describe("amount range persistence and read models", () => {
-  it("preserves original fields and applies the unified name in rule previews", async () => {
+  it("preserves original fields and writes the unified name when rules are applied", async () => {
     const { repository, month, manager } = await monthWithPrices([2, 3]);
     await repository.saveRules(repository.rules().revision, [{ ...base, keyword: "平台", rewrite_product: "统一商品" }]);
     manager.close(); manager.open();
     expect(repository.ruleWorkspaceShell().rules[0]).toMatchObject({ keyword: "平台", rewrite_product: "统一商品" });
-    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows).toMatchObject([
+    const applied = await repository.applyRules(month.month);
+    expect(applied.workspace.transactions).toMatchObject([
       { product: "订单0", counterparty: "平台", unified_product_name: "统一商品" },
       { product: "订单1", counterparty: "平台", unified_product_name: "统一商品" }
     ]);
@@ -40,7 +41,7 @@ describe("amount range persistence and read models", () => {
     }
     expect(repository.rules().rows).toHaveLength(0);
   });
-  it("preserves three bands, their endpoint coverage, and gaps in all previews", async () => {
+  it("preserves three bands, their endpoint coverage, and gaps during direct application", async () => {
     const { repository, month, manager } = await monthWithPrices([1.99, 2, 50, 50.01, 99.99, 100]);
     const definitions = [
       { ...base, match_amount_max_minor: 200, match_amount_max_exclusive: true, rewrite_product: "小额" },
@@ -57,7 +58,8 @@ describe("amount range persistence and read models", () => {
       expect.objectContaining({ match_amount_min_minor: 200, match_amount_max_minor: 5000 }),
       expect.objectContaining({ match_amount_min_minor: 10000, match_amount_max_minor: null })
     ]));
-    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows.map((row) => row.unified_product_name ?? row.product))
+    const applied = await repository.applyRules(month.month);
+    expect(applied.workspace.transactions.map((row) => row.unified_product_name ?? row.product))
       .toEqual(["小额", "常规", "常规", "订单3", "订单4", "大额"]);
   });
 
@@ -70,7 +72,8 @@ describe("amount range persistence and read models", () => {
     expect(repository.rules().revision).toBe(saved.revision);
     const exact = { ...base, match_amount_minor: 200, rewrite_product: "特殊价格" };
     await repository.saveRules(saved.revision, [...saved.rows, exact]);
-    expect(repository.rulesPreview(month.month, month.transactions).proposed_rows.map((row) => row.unified_product_name)).toEqual(["特殊价格", "会员", "会员"]);
+    const applied = await repository.applyRules(month.month);
+    expect(applied.workspace.transactions.map((row) => row.unified_product_name)).toEqual(["特殊价格", "会员", "会员"]);
     expect(repository.ruleImpactPreview({ ...range, id: Number(saved.rows[0].id) })).toMatchObject({ transaction_count: 3, higher_priority_rule_count: 1 });
   });
 
@@ -98,6 +101,8 @@ describe("amount range persistence and read models", () => {
     expect(result.transactions).toHaveLength(1);
     expect(result.transactions[0]).toMatchObject({ transaction_date: "2026-10-01", product: "", amount: 5 });
     expect(repository.rules().rows[0].occurrences).toBe(0);
-    expect(repository.rulesPreview(month.month, result.transactions).proposed_rows[0]).toMatchObject({ amount: 5, product: "" });
+    const applied = await repository.applyRules(month.month);
+    expect(applied).toMatchObject({ changed_count: 0, workspace: { revision: result.revision } });
+    expect(applied.workspace.transactions[0]).toMatchObject({ amount: 5, product: "" });
   });
 });

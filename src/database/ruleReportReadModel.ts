@@ -16,7 +16,6 @@ import type {
   Transaction
 } from "../types/transactions";
 import {
-  applyRulesWithIssues,
   detectRewriteChains,
   findRuleConflicts,
   ruleConditionKey,
@@ -113,41 +112,6 @@ export class RuleReportReadModel {
       rows: ruleRows,
       matcher: new RuleMatcher(ruleRows),
       statusById: new Map(data.rows.map((row) => [Number(row.id), text(row.rule_status)]))
-    };
-  }
-
-  rulesPreview(
-    db: DatabaseSync,
-    month: string,
-    input: Transaction[]
-  ): {
-    base_revision: number;
-    rules_revision: number;
-    proposed_rows: Transaction[];
-    issues: Array<Record<string, unknown>>;
-  } {
-    const ruleReport = this.rules(db);
-    const resolvedRules = ruleReport.rows.map((row) => ({
-      id: Number(row.id),
-      keyword: text(row.keyword),
-      ...readRuleAmountFields(row),
-      transaction_type: text(row.transaction_type),
-      counterparty: text(row.counterparty),
-      product: text(row.product),
-      category_key: text(row.category_key),
-      category: text(row.category),
-      category_active: row.category_active === undefined ? undefined : Boolean(row.category_active),
-      match_scope: text(row.match_scope) as RuleRow["match_scope"],
-      rewrite_merchant: text(row.rewrite_merchant),
-      rewrite_empty_mode: readRuleRewriteMode(row.rewrite_empty_mode),
-      rewrite_product: text(row.rewrite_product)
-    }));
-    const result = applyRulesWithIssues(input, resolvedRules);
-    return {
-      base_revision: this.context.getRevision(month, db),
-      rules_revision: ruleReport.revision,
-      proposed_rows: result.proposed_rows,
-      issues: result.issues.map((issue) => ({ ...issue }))
     };
   }
 

@@ -77,28 +77,6 @@ export interface OperationLogSummary {
   preview_only?: boolean;
 }
 
-export interface AiBatchResult {
-  batch_id: string;
-  model: string;
-  created_at: string;
-  total_count: number;
-  classified_count: number;
-  unclassified_count: number;
-  review_count: number;
-  error_count: number;
-  rows: Array<{
-    transaction_id: number | null;
-    transaction_key?: string;
-    status: "classified" | "unclassified" | "need_review" | "error";
-    category_key: string | null;
-    rewrite_merchant: string | null;
-    rewrite_product: string | null;
-    confidence: number | null;
-    raw?: unknown;
-    error?: string;
-  }>;
-}
-
 export type TransactionBusinessTab = "outgoing" | "incoming" | "investment";
 export type OperationBusinessTab = TransactionBusinessTab | "all";
 export type TransactionViewMode = "detail" | "product" | "counterparty";

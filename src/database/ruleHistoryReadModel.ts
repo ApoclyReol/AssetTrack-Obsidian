@@ -71,14 +71,6 @@ export class RuleHistoryReadModel {
     return this.reports.normalizedRuleRows(db);
   }
 
-  rulesPreview(
-    db: DatabaseSync,
-    month: string,
-    input: Transaction[]
-  ): ReturnType<RuleReportReadModel["rulesPreview"]> {
-    return this.reports.rulesPreview(db, month, input);
-  }
-
   ruleImpactPreview(db: DatabaseSync, rule: Parameters<RuleReportReadModel["ruleImpactPreview"]>[1]): RuleImpactPreview {
     return this.reports.ruleImpactPreview(db, rule);
   }

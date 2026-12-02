@@ -911,96 +911,6 @@ function structuredErrorText(
         chinese: "当前 Obsidian 桌面运行时无法打开系统文件选择器",
         english: "The current desktop runtime cannot open the system file picker."
       };
-    case "csv.header_missing":
-      return {
-        chinese: "CSV 没有可识别的表头",
-        english: "The CSV file has no recognizable header row."
-      };
-    case "csv.duplicate_header":
-      return {
-        chinese: `账单包含重复表头“${paramText(params, "header")}”，请先整理文件后重新导入。`,
-        english: `The statement contains the duplicate header “${paramText(params, "header")}`
-          + `”. Rename or remove it before importing again.`
-      };
-    case "csv.worksheet_missing":
-      return {
-        chinese: "工作簿中没有可读取的工作表",
-        english: "The workbook has no readable worksheet."
-      };
-    case "csv.worksheet_header_missing":
-      return {
-        chinese: "工作表没有可识别的表头",
-        english: "The worksheet has no recognizable header row."
-      };
-    case "csv.worksheet_invalid":
-      return {
-        chinese: `没有找到工作表“${paramText(params, "worksheet")}”，请重新选择工作表。`,
-        english: `The worksheet “${paramText(params, "worksheet")}” was not found. Choose another worksheet.`
-      };
-    case "csv.header_row_invalid":
-      return {
-        chinese: `第 ${paramText(params, "row")} 行不能作为表头，请选择包含账单列名的行。`,
-        english: `Row ${paramText(params, "row")} cannot be used as the header. Choose a row containing statement column names.`
-      };
-    case "csv.extension_unsupported":
-      return {
-        chinese: "请选择 CSV、XLSX 或 XLS 格式的账单文件。",
-        english: "Choose a CSV, XLSX, or XLS statement file."
-      };
-    case "csv.mapping_required": {
-      const field = csvFieldLabel(paramText(params, "field"));
-      return {
-        chinese: `请选择有效的${field.chinese}列`,
-        english: `Choose a valid ${field.english} column.`
-      };
-    }
-    case "csv.mapping_missing": {
-      const field = csvFieldLabel(paramText(params, "field"));
-      return {
-        chinese: `选择的${field.chinese}列不存在`,
-        english: `The selected ${field.english} column does not exist.`
-      };
-    }
-    case "csv.status_selection_required":
-      return {
-        chinese: "已选择交易状态列，请至少选择一个要导入的状态。",
-        english: "A transaction status column is selected; choose at least one status to import."
-      };
-    case "csv.file_not_selected":
-      return {
-        chinese: "尚未选择账单文件。",
-        english: "No statement file has been selected."
-      };
-    case "transaction.selection.no_editable_rows":
-      return {
-        chinese: "当前选择没有可修改的流水。",
-        english: "The current selection has no editable transactions."
-      };
-    case "ai.timeout":
-      return {
-        chinese: `AI 请求超时（${paramText(params, "timeoutMs")} ms）`,
-        english: `The AI request timed out after ${paramText(params, "timeoutMs")} ms.`
-      };
-    case "ai.http_error":
-      return {
-        chinese: `AI API 返回 HTTP ${paramText(params, "status")}`,
-        english: `The AI API returned HTTP ${paramText(params, "status")}.`
-      };
-    case "ai.configuration_missing":
-      return {
-        chinese: "请先在设置中配置 AI API 地址和模型。",
-        english: "Configure the AI API endpoint and model in Settings first."
-      };
-    case "ai.api_key_missing":
-      return {
-        chinese: "请先在设置中配置 AI API Key。",
-        english: "Configure the AI API key in Settings first."
-      };
-    case "ai.request_in_flight":
-      return {
-        chinese: "相同的 AI 请求仍在处理中，请稍后再试。",
-        english: "The same AI request is still in flight. Try again shortly."
-      };
     case "validation_error": {
       const message = paramText(params, "message", "校验失败");
       return {
@@ -1032,18 +942,6 @@ function errorFieldLabel(value: string): string {
     "流动现金": "Liquid cash",
     "余额": "Balance"
   }[value] ?? businessLabel(value);
-}
-
-function csvFieldLabel(value: string): { chinese: string; english: string } {
-  return {
-    date_column: { chinese: "日期/时间", english: "date/time" },
-    product_column: { chinese: "商品或说明", english: "item or description" },
-    amount_column: { chinese: "金额", english: "amount" },
-    type_column: { chinese: "收支方向", english: "transaction type" },
-    counterparty_column: { chinese: "交易对手", english: "counterparty" },
-    category_column: { chinese: "分类", english: "category" },
-    status_column: { chinese: "交易状态", english: "transaction status" }
-  }[value] ?? { chinese: value, english: value };
 }
 
 function englishError(raw: string): string {

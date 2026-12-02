@@ -13,9 +13,6 @@ import type {
   RulesMode
 } from "../constants";
 import type {
-  CsvColumnMapping
-} from "../types/csv";
-import type {
   AssetTrackSettings
 } from "../types/settings";
 import type {
@@ -77,12 +74,6 @@ interface Props {
   ) => void;
   notifyDataChanged: () => void;
   subscribeDataChanges: (listener: () => void) => () => void;
-  getCsvMapping: (signature: string) => CsvColumnMapping | undefined;
-  saveCsvMapping: (
-    signature: string,
-    mapping: CsvColumnMapping
-  ) => Promise<void>;
-  clearCsvMapping?: (signature: string) => Promise<void>;
 }
 
 
@@ -102,10 +93,7 @@ export function AssetTrackEditorApp({
   onSessionChange,
   onStateChange,
   notifyDataChanged,
-  subscribeDataChanges,
-  getCsvMapping,
-  saveCsvMapping,
-  clearCsvMapping
+  subscribeDataChanges
 }: Props) {
   configureMoneyFormat({
     locale: getLocale(),
@@ -571,9 +559,6 @@ export function AssetTrackEditorApp({
           onDataChanged={notifyDataChanged}
           initialDraft={transactionRecoveryDraft}
           onSessionChange={handleSessionChange}
-          getCsvMapping={getCsvMapping}
-          saveCsvMapping={saveCsvMapping}
-          clearCsvMapping={clearCsvMapping}
         />
       )}
       {mode === "transactions" && !month && (

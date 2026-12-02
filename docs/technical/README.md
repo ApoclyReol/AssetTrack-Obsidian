@@ -2,11 +2,13 @@
 
 面向 Asset Track 的设计、开发、测试和维护。需要完成首次月结或让 Agent 处理账单时，见[产品文档](../README.md#产品文档)。
 
+当前开发线为 `3.0.0-pre.6`，尚未发布。此阶段流水规则应用会直接持久化并刷新月份；本地预发布记录不代表正式发行或用户账本已应用规则。
+
 | 主题 | 文档 |
 | --- | --- |
 | 产品与界面设计 | [产品理念](12-product-philosophy.md)、[产品需求](01-product-requirements.md)、[体验设计](13-experience-design.md)、[设计系统](05-design-system.md) |
 | 数据与财务口径 | [数据可信性模型](14-data-trust-model.md)、[财务计算口径](03-financial-model.md)、[流水标签与分类属性](15-transaction-taxonomy.md) |
-| 实现与验证 | [架构](04-architecture.md)、[规则中心与容错导入](11-rule-center-architecture.md)、[开发说明](06-development.md)、[界面回归测试协议](16-ui-regression-protocol.md)、[故障排查](08-troubleshooting.md) |
+| 实现与验证 | [架构](04-architecture.md)、[规则中心与容错导入（v2.1 历史设计）](11-rule-center-architecture.md)、[开发说明](06-development.md)、[界面回归测试协议](16-ui-regression-protocol.md)、[故障排查](08-troubleshooting.md) |
 | 发行与迭代 | [构建与发行](07-release.md)、[路线图](09-roadmap.md)、[社区发布计划](10-community-release-plan.md)、[发行与维护记录](logs/README.md) |
 | 阶段性资料 | [月结流程设计记录](temporary/monthly-close-redesign/README.md)、[界面审查样例](temporary/ui-review/index.html) |
 

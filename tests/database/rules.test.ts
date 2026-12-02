@@ -7,7 +7,7 @@ describe("rules repository", () => {
 it("uses product-only rule candidates, persistence and application", async () => {
     const { manager, repository } = fixture();
     const food = categoryKey("餐饮基础");
-    await repository.saveMonth(
+    const initial = await repository.saveMonth(
       "2026-01",
       0,
       [{ account_key: "cash-default", balance: 100 }],
@@ -55,14 +55,38 @@ it("uses product-only rule candidates, persistence and application", async () =>
       last_month: "2026-01",
       last_used_date: "2026-01-02"
     });
-    expect(repository.rulesPreview("2026-02", [{
-      transaction_date: "2026-02-01",
-      type: "支出",
-      category: "",
-      counterparty: "示例商户",
-      product: "午餐",
-      amount: 20
-    }]).proposed_rows[0].category).toBe("餐饮基础");
+    const applied = await repository.applyRules("2026-01");
+    expect(applied).toMatchObject({ changed_count: 2, conflict_count: 0 });
+    expect(applied.workspace.revision).toBe(initial.revision + 1);
+    expect(applied.workspace.transactions.map((row) => row.category)).toEqual(["餐饮基础", "餐饮基础"]);
+    expect(repository.operationLogs(1)[0]).toMatchObject({ operation_type: "apply-rules", success_count: 2 });
+  });
+
+  it("applies rules against the latest saved month and rule data", async () => {
+    const { repository } = fixture();
+    const food = categoryKey("餐饮基础");
+    const month = await repository.saveMonth("2026-01", 0,
+      [{ account_key: "cash-default", balance: 100 }],
+      [{ account_key: "investment-default", principal: 0, market_value: 0, cash_balance: 0 }],
+      [{ transaction_date: "2026-01-01", type: "支出", category_key: null, category: "", counterparty: "店", product: "午餐", amount: 20 }], []);
+    const savedRules = await repository.saveRules(repository.rules().revision, [{
+      transaction_type: "支出", keyword: "午餐", product: "午餐", category_key: food, category: "餐饮基础"
+    }]);
+    const latestMonth = await repository.editTransaction("2026-01", month.revision, {
+      action: "save",
+      row: { ...month.transactions[0], counterparty: "更新后的商户" }
+    });
+    await repository.saveRules(savedRules.revision, [{
+      transaction_type: "支出", keyword: "午餐", product: "午餐", category_key: food, category: "餐饮基础", rewrite_product: "工作餐"
+    }]);
+    const applied = await repository.applyRules("2026-01");
+    expect(applied).toMatchObject({
+      changed_count: 1,
+      workspace: {
+        revision: latestMonth.revision + 1,
+        transactions: [{ counterparty: "更新后的商户", unified_product_name: "工作餐", category: "餐饮基础" }]
+      }
+    });
   });
 
   it("keeps a product candidate when only a higher-priority merchant-product rule exists", async () => {

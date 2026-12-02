@@ -24,6 +24,8 @@ interface MonthEditorHeaderProps {
   deleteConfirm: string;
   showDeleteConfirm: boolean;
   onOpenImport: () => void;
+  onApplyRules?: () => void;
+  canApplyRules?: boolean;
   onAddTransaction?: () => void;
   onReload: () => Promise<void>;
   onSave: () => Promise<void>;
@@ -84,6 +86,8 @@ export function MonthEditorHeader({
   deleteConfirm,
   showDeleteConfirm,
   onOpenImport,
+  onApplyRules,
+  canApplyRules = false,
   onAddTransaction,
   onReload,
   onSave,
@@ -100,6 +104,14 @@ export function MonthEditorHeader({
   const busy = state.kind === "pending";
   const transactionActions = <>
     {importButton(onOpenImport, busy)}
+    {onApplyRules && <button type="button" disabled={busy || dirtySections.length > 0 || !canApplyRules}
+      onClick={onApplyRules}
+      title={dirtySections.length > 0
+        ? t("请先保存或放弃本月未保存的修改。", "Save or discard the current month’s unsaved changes first.")
+        : canApplyRules
+          ? t("按当前规则处理本月全部适用流水并立即保存；冲突流水保持不变。", "Apply current rules to all eligible entries in this month and save immediately; conflicts remain unchanged.")
+          : t("当前没有可用规则。", "There are no rules to apply.")}
+    >{t("应用规则", "Apply rules")}</button>}
     {onAddTransaction && <button type="button" onClick={onAddTransaction} disabled={busy || dirtySections.length > 0}>
       {t("新增单笔", "Add transaction")}
     </button>}
@@ -148,7 +160,7 @@ export function MonthEditorHeader({
       {showAllSections && <section className="asset-track-month-header">
         <div>
           <h2>{month}</h2>
-          <span>{businessLabel(draft.status)} · revision {draft.revision}</span>
+          <span>{businessLabel(draft.status)}</span>
         </div>
         <div className="asset-track-actions">
           {transactionActions}

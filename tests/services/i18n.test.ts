@@ -87,14 +87,6 @@ describe("locale selection", () => {
       code: "month.invalid",
       params: { month: "2026-13" }
     }))).toBe("Invalid month: 2026-13.");
-    expect(displayError(new AssetTrackError({
-      code: "csv.mapping_required",
-      params: { field: "amount_column" }
-    }))).toBe("Choose a valid amount column.");
-    expect(displayError(new AssetTrackError({
-      code: "ai.http_error",
-      params: { status: 429 }
-    }))).toBe("The AI API returned HTTP 429.");
   });
 
   it("does not leak unmapped Chinese system errors in English", () => {

@@ -23,7 +23,7 @@ function setup() {
   const inspect = vi.fn().mockResolvedValue({ exists: true, valid: false, migration_required: true, migration_impact: impact });
   const load = vi.fn().mockResolvedValue(undefined);
   const plugin = Object.create(AssetTrackPlugin.prototype) as AssetTrackPlugin;
-  Object.assign(plugin, { app: {}, settings: { dataDirectory: "财务/Asset-track", csvMappings: [] },
+  Object.assign(plugin, { app: {}, settings: { dataDirectory: "财务/Asset-track" },
     databaseState: "unconfigured", databaseError: null, databaseManager: null,
     inspectDataDirectory: inspect, loadDatabase: load, refreshViews: vi.fn().mockResolvedValue(undefined),
     draftRecoveries: { clear: vi.fn() } });

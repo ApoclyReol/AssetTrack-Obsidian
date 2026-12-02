@@ -170,11 +170,10 @@ function monthApi(overrides: Partial<MonthEditorPort> = {}): MonthEditorPort {
     saveMonthSection: vi.fn().mockResolvedValue(monthWorkspace(1)),
     editTransaction: vi.fn().mockResolvedValue(monthWorkspace(1)),
     editDebt: vi.fn().mockResolvedValue(monthWorkspace(1)),
+    applyRules: vi.fn().mockResolvedValue({
+      workspace: monthWorkspace(1), changed_count: 0, skipped_count: 0, conflict_count: 0
+    }),
     validateTransactions: vi.fn().mockResolvedValue({ issues: [] }),
-    previewTransactionMerge: vi.fn(),
-    previewTransactionOperation: vi.fn(),
-    inspectCsv: vi.fn(),
-    previewMappedCsv: vi.fn(),
     categories: vi.fn().mockResolvedValue({ revision: 1, rows: [] }),
     ruleWorkspaceShell: vi.fn().mockResolvedValue({
       categories_revision: 1,
@@ -244,7 +243,6 @@ describe("editor draft restoration", () => {
         api={api}
         settings={{
           dataDirectory: "Asset-track",
-          csvMappings: [],
           baseCurrency: "CNY",
           currencyFormat: "standard",
           reconciliationTolerance: 100,
@@ -260,8 +258,6 @@ describe("editor draft restoration", () => {
         onStateChange={vi.fn()}
         notifyDataChanged={vi.fn()}
         subscribeDataChanges={vi.fn(() => () => undefined)}
-        getCsvMapping={vi.fn()}
-        saveCsvMapping={vi.fn().mockResolvedValue(undefined)}
       />
     );
 
@@ -344,7 +340,6 @@ describe("editor draft restoration", () => {
         api={api}
         settings={{
           dataDirectory: "Asset-track",
-          csvMappings: [],
           baseCurrency: "CNY",
           currencyFormat: "standard",
           reconciliationTolerance: 100,
@@ -360,8 +355,6 @@ describe("editor draft restoration", () => {
         onStateChange={vi.fn()}
         notifyDataChanged={vi.fn()}
         subscribeDataChanges={vi.fn(() => () => undefined)}
-        getCsvMapping={vi.fn()}
-        saveCsvMapping={vi.fn().mockResolvedValue(undefined)}
       />
     );
 
@@ -417,8 +410,6 @@ describe("editor draft restoration", () => {
         onSaved={vi.fn()}
         initialDraft={snapshot}
         onSessionChange={onSessionChange}
-        getCsvMapping={vi.fn()}
-        saveCsvMapping={vi.fn()}
       />
     );
 
@@ -440,7 +431,6 @@ describe("editor draft restoration", () => {
     const props = {
       api, hostWindow: window, month: "2026-08", months: ["2026-08"], dataVersion: 0,
       reconciliationTolerance: 100, onDeleted: vi.fn(), onSaved: vi.fn(), onSessionChange: vi.fn(),
-      getCsvMapping: vi.fn(), saveCsvMapping: vi.fn()
     };
     const { rerender } = render(<MonthEditor {...props} activeSection="fixed_assets" />);
     fireEvent.change(await screen.findByDisplayValue("示例资产"), { target: { value: "更新资产" } });
@@ -760,8 +750,6 @@ describe("editor draft restoration", () => {
         onSaved={vi.fn()}
         initialDraft={snapshot}
         onSessionChange={vi.fn()}
-        getCsvMapping={vi.fn()}
-        saveCsvMapping={vi.fn()}
       />
     );
 
@@ -808,8 +796,6 @@ describe("editor draft restoration", () => {
         onSaved={vi.fn()}
         initialDraft={snapshot}
         onSessionChange={vi.fn()}
-        getCsvMapping={vi.fn()}
-        saveCsvMapping={vi.fn()}
       />
     );
 

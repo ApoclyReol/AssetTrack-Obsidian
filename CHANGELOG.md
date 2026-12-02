@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.0.0-pre.6
+
+- Add a transaction-page action that applies matching rules directly to the selected month, records the operation, and refreshes from saved data; conflicting rows remain unchanged.
+- 在流水页增加“应用规则”，按月份直接写入匹配结果并刷新；冲突流水保持原样，未保存修改时禁用操作。
+
+## 3.0.0-pre.5
+
+- Remove the unused transaction batch/merge preview methods from the month service port; retain repository validation for historical operation logs.
+- 从月度服务接口和实现中移除已无界面调用的批量编辑、标签和合并预览入口；保留历史操作日志的数据库校验。
+
+## 3.0.0-pre.4
+
+- Remove the unused AI classification service and the retired generic CSV column-mapping parser; retain standard CSV/XLS/XLSX statement import and source archiving.
+- 更新当前开发文档，区分 3.0 标准账单导入与旧版字段映射、AI 分类设计。
+
+## 3.0.0-pre.3
+
+- Remove the retired transaction detail/summary editor and bulk-operation dialogs; retain the project ledger and single-row editing.
+- Extract fixed-asset editing into its own table component and add focused UI coverage.
+- 移除已退役的流水逐笔／汇总编辑器及批量操作弹窗，保留项目流水账本和单笔编辑。
+- 固定资产表独立成组件，并补充对应界面覆盖。
+
+## 3.0.0-pre.2
+
+- Remove the retired CSV column-mapping import flow and its saved mapping settings; standard statement import remains unchanged.
+- 移除已停用的 CSV 列映射导入流程及其映射设置，保留标准账单导入。
+
 ## 3.0.0-pre.1
 
 - 资产账户双栏按月维护，新月份继承账户清单，金额留空。

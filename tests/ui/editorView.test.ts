@@ -160,7 +160,7 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     }));
     const plugin = Object.create(AssetTrackPluginClass.prototype) as AssetTrackPlugin;
     Object.assign(plugin as unknown as Record<string, unknown>, {
-      settings: { dataDirectory: "Asset-track", csvMappings: [] },
+      settings: { dataDirectory: "Asset-track" },
       databaseState: "unconfigured",
       databaseError: null,
       databaseManager: null,
@@ -182,18 +182,6 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     const saveData = vi.fn().mockResolvedValue(undefined);
     const settings = {
       dataDirectory: "旧目录",
-      csvMappings: [{
-        header_signature: "sig",
-        updated_at: "2026-09-16T00:00:00.000Z",
-        mapping: {
-          date_column: "日期",
-          product_column: "商品",
-          amount_column: "金额",
-          type_column: "收支",
-          type_values: { 支出: "支出" },
-          included_statuses: ["成功"]
-        }
-      }],
       baseCurrency: "USD",
       currencyFormat: "accounting" as const,
       reconciliationTolerance: 12,
@@ -231,7 +219,6 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     const saveData = vi.fn().mockRejectedValue(new Error("disk full"));
     const settings = {
       dataDirectory: "旧目录",
-      csvMappings: [],
       baseCurrency: "CNY",
       currencyFormat: "standard" as const,
       reconciliationTolerance: 100,
@@ -251,22 +238,10 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     expect(settings.dataDirectory).toBe("旧目录");
   });
 
-  it("rolls back ordinary settings and mapping removal when persistence fails", async () => {
+  it("rolls back ordinary settings when persistence fails", async () => {
     const saveData = vi.fn().mockRejectedValue(new Error("disk full"));
     const settings = {
       dataDirectory: "Asset-track",
-      csvMappings: [{
-        header_signature: "sig",
-        updated_at: "2026-09-16T00:00:00.000Z",
-        mapping: {
-          date_column: "日期",
-          product_column: "商品",
-          amount_column: "金额",
-          type_column: "收支",
-          type_values: { 支出: "支出" },
-          included_statuses: ["成功"]
-        }
-      }],
       baseCurrency: "CNY",
       currencyFormat: "standard" as const,
       reconciliationTolerance: 100,
@@ -288,8 +263,6 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     })).rejects.toThrow("disk full");
     expect(settings.baseCurrency).toBe("CNY");
 
-    await expect(plugin.clearCsvMapping("sig")).rejects.toThrow("disk full");
-    expect(settings.csvMappings).toHaveLength(1);
   });
 
   it("serializes complete settings snapshots without losing concurrent changes", async () => {
@@ -311,7 +284,6 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     });
     const settings = {
       dataDirectory: "Asset-track",
-      csvMappings: [],
       baseCurrency: "CNY",
       currencyFormat: "standard" as const,
       reconciliationTolerance: 100,
@@ -353,7 +325,6 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     Object.assign(plugin as unknown as Record<string, unknown>, {
       settings: {
         dataDirectory: "Asset-track",
-        csvMappings: [],
         baseCurrency: "CNY",
         currencyFormat: "standard",
         reconciliationTolerance: 10,
@@ -385,7 +356,6 @@ describe("AssetTrackPlugin view-open database initialization", () => {
     Object.assign(plugin as unknown as Record<string, unknown>, {
       settings: {
         dataDirectory: "old",
-        csvMappings: [],
         baseCurrency: "CNY",
         currencyFormat: "standard",
         reconciliationTolerance: 100,

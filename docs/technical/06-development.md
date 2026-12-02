@@ -4,8 +4,8 @@
 
 ## 当前维护边界
 
-当前发行版本为 v2.2.0；v2.0.0 与 v1.9.1 的维护内容保留在历史日志中。本文件同时记录稳定版约束和
-当前工作区边界，不能把未发布实现写成已发布行为。
+最新正式发行版为 v2.3.5；当前工作区正在整理 3.0.0 预发行版本。本文的实现入口以当前源码为准，
+既往版本的决策和验证记录见对应发行日志。
 
 - 金额展示统一调用 `src/domain/moneyFormat.ts`。
 - 平账容差来自 `AssetTrackSettings`；运行中修改后通过 `updateRuntimeSettings()` 同步到
@@ -14,15 +14,14 @@
 - `cost_assets` 是对账稳定口径，`market_net_assets` 是财富趋势口径，
   `total_assets` 仅作为兼容别名。
 - 导入契约使用 `ArrayBuffer`，不得重新引入 Data URL/Base64 中间副本。
-- 日期规范化按行支持多种账单格式；解析成功后仍由导入层执行所选月份边界检查，不能用目标月份反向修正歧义日期。
+- 标准账单内日期必须属于同一个自然月；成功后按文件月份直接导入，不根据当前打开月份改写交易日期。
 - 规则列表的搜索、筛选、分组和排序只属于 React 浏览状态，不得修改规则草稿、匹配优先级或数据库事实。
-- CSV 导入的草稿提交与映射设置保存是两个独立阶段；映射设置失败不得回滚已经加入当前草稿的接受流水。
+- 账单按标准格式解析并校验后，在单个数据库事务中直接导入并归档原文件；同月已有数据时须确认追加，不提供平台字段映射配置。
 - 领域错误在 UI 边界统一经过 `displayError()`；新增用户可见错误时必须同时补充中英文
   文案或稳定错误码，不要让纯领域模块直接依赖 Obsidian。
 - 设置页使用 Obsidian 1.13 `getSettingDefinitions()`；设置值变更后调用 `update()`
   刷新页面，不恢复 `PluginSettingTab.display()` 或其他已弃用的 imperative 设置入口。
-- 月流水页拥有当月借款草稿；实时对账差额必须使用草稿中的交易、现金和借款事实，
-  不能回退到保存快照中的旧 `debt_change`。
+- 流水单笔编辑、标签编辑、借款操作和规则应用直接写库；资产账户与固定资产区块仍有保存草稿。实时对账使用当前页面 canonical workspace，不能回退到旧 `debt_change`。
 - 目录选择使用原生 `folder` 控件和本地草稿；不得调用 `getAllLoadedFiles()`、`getFiles()`
   或 `getMarkdownFiles()` 枚举 Vault 文件。
 - Recharts 3 会通过 Redux 进入生产 bundle；构建阶段对 Redux 私有 action 后缀的点号写法做
@@ -43,30 +42,28 @@
   手工记账、每日预算或连续打卡当作主流程。
 - 所有财务事实只能通过 SQLite schema、Repository 和事务写入；`data.json`、React
   草稿、图表、缓存和导出结果不得保存第二份财务事实。
-- 新增支付平台适配时，只扩展输入映射或本地模板，最终必须进入现有的日期、收支、
-  交易对方、商品、分类、金额和状态语义；禁止为平台复制交易表和计算逻辑。
+- 新增账单列名别名时，最终必须进入现有的日期、收支、交易对方、商品、分类、金额和标签语义；
+  禁止为平台复制导入流程、交易表和计算逻辑。
 - 新增指标必须复用领域计算和测试，并说明从指标回到分类、商品、流水或导入来源的
   解释路径；不要在 React 组件中临时计算金额、资产或对账口径。
 - 导入、规则、资产和分析修改必须说明对数据覆盖、冲突、对账差额和用户确认的影响。
-  有质检错误时阻止写入，警告保留但必须可见；涉及历史事实的修改先预览、校验 revision，
+  当前月份规则应用在事务内读取最新数据并直接写入；涉及历史事实的分类迁移等跨月修改先预览、校验 revision，
   再由单个 SQLite 事务提交。
-- 新功能不能引入账户注册、联网同步或遥测。AI 分类已作为可选建议层实现：API Key
-  只能放在 SecretStorage，必须先预览和确认，不能直接写库、自动创建规则或绕过普通保存。
+- 新功能不能引入账户注册、联网同步、遥测或 AI 分类服务。分类通过用户整理的账单和本地关键词规则完成。
 
 ## 源码边界
 
 ```text
 src/domain/              财务计算、账单解析、规则和质检
 src/application/         跨层结构化错误协议
-src/database/            schema 12、DatabaseManager 和 Repository
+src/database/            schema 18、DatabaseManager 和 Repository
 src/services/            UI Service、备份恢复和原生对话框
 src/types/               按领域拆分的持久化、分析和操作协议
 src/ui/、src/views/      React、能力端口适配与 ItemView
 tests/domain/             财务计算、金额、规则、读取窗口和质检
-tests/database/           SQLite、schema、月份、配置、规则、历史、分析和操作
-tests/import/             CSV/XLS/XLSX 解析、映射交互、导入 session 和草稿提交
-tests/ui/                 ItemView、草稿恢复、异步生命周期、表格和分析模型
-tests/services/           备份、AI、i18n、设置和数据目录边界
+tests/database/           SQLite、schema、月份、配置、规则、历史、分析、操作和标准账单导入
+tests/ui/                 ItemView、草稿恢复、表格和分析模型
+tests/services/           备份、i18n、设置和数据目录边界
 tests/performance/        SQLite 性能门禁
 scripts/                 构建、安装和冒烟
 docs/                    长期文档与 release 日志
@@ -133,19 +130,15 @@ build/
 - `bash scripts/smoke_test_plugin.sh build` 验证标准三文件、桌面标记、无 sidecar 和
   `node:sqlite` 最小读写链；CI 和 Release 均执行这项门禁。
 
-测试覆盖 schema 12、schema 11→12 及 schema 10→11、schema 9→10→11→12 迁移链、中文路径、WAL、整体事务、revision、冻结 golden、
-CSV/XLSX/XLS、备份恢复、读取窗口边界、跨 10 年的 5 万笔流水和数据库锁释放。恢复和写入只能使用隔离
+测试覆盖 schema 18、受支持的历史迁移链、中文路径、WAL、整体事务、revision、冻结 golden、
+标准账单 CSV/XLSX/XLS、备份恢复、读取窗口边界、跨 10 年的 5 万笔流水和数据库锁释放。恢复和写入只能使用隔离
 Vault 与合成数据库。
 
 ## 数据库版本边界
 
-当前开发、测试、备份和恢复统一使用 schema 12。打开 schema 9、schema 10 或 schema 11 时先只读展示迁移影响；
-用户确认保留或清除后由 `DatabaseManager` 创建经过校验的 `before-schema12-*.db` 保护备份，并按版本链执行
-9→10、10→11、11→12。schema 10 在 `transactions` 增加可空
-`account_key`，并将既有加仓/提现流水无损回填到首个理财账户；schema 11 仅放宽
-`auto_rules.transaction_type` 以支持代付规则，非理财流水保持为空。迁移完成后
-比较保留表行数、规则行数、外键、完整性和保护备份可读性。schema 8 私有数据过渡已完成，仓库
-不再保留 schema 8 运行路径。
+当前数据库使用 schema 18，备份格式为 13。3.0 升级流程、支持的旧账本迁移、保护快照及字段转换见
+[`docs/product/upgrade-3.md`](../product/upgrade-3.md) 和当前 schema 实现；此处不再把 schema 12 的迁移口径当作当前状态。
+数据库写入仍必须经过 `DatabaseManager`、Repository 事务、revision 与完整性校验。历史 schema 迁移细节保留在对应发行日志中。
 
 长期文档按 `docs/00-*.md` 至当前编号文档维护；每次发行的详细 handoff 写入
 `docs/technical/logs/release-vN.N.N.md`。
@@ -157,11 +150,9 @@ Vault 与合成数据库。
 | 财务公式与对账 | `src/domain/calculator.ts`、`src/database/analysisReadModel.ts`、`src/database/AssetTrackRepository.ts` | `tests/database/analysis.test.ts`、`tests/ui/models.test.ts` |
 | schema 与结构校验 | `src/database/schema.ts`、`DatabaseManager.ts` | `tests/database/schemaValidation.test.ts`、`tests/database/lifecycle.test.ts` |
 | 月份校验和保存 | `AssetTrackRepository.saveMonth()`、`saveMonthSection()`、`src/ui/MonthEditor.tsx`、`src/ui/month/` | `tests/database/month.test.ts`、`tests/database/monthDebtsAssets.test.ts`、`tests/ui/monthSpecialRows.test.tsx`、`tests/ui/draftRecovery.test.tsx` |
-| 账单解析与字段映射 | `src/domain/csv.ts` | `tests/import/csv.test.ts` |
-| 导入交互与草稿提交 | `CsvImportDialog.tsx`、`csvImportCommit.ts` | `tests/import/csvDialog.test.tsx`、`tests/import/csvCommit.test.ts` |
+| 标准账单解析与导入 | `src/domain/csv.ts`、`src/ui/StatementImportModal.tsx`、`src/ui/MonthEditor.tsx`、`src/services/LocalAssetTrackService.ts` | `tests/database/standardStatement.test.ts`、`tests/database/month.test.ts` |
 | 规则工作台、商品统一与历史迁移 | `src/ui/RulesEditor.tsx`、`src/ui/rules/`、`src/ui/configuration/`、`RuleCreationModal.tsx`、`src/database/ruleReportReadModel.ts`、`productHistoryReadModel.ts`、`ruleHistoryReadModel.ts`、`AssetTrackRepository.ts`、`configurationWriteRepository.ts`、`historyWriteRepository.ts` | `tests/database/rules.test.ts`、`tests/database/history.test.ts`、`tests/ui/ruleHistory.test.tsx`、`tests/ui/primitives.test.tsx` |
-| 流水 Tab、汇总、多选与批量操作 | `src/domain/transactionOperations.ts`、`src/ui/MonthEditor.tsx`、`src/ui/month/MonthEditorTransactionsSection.tsx`、`TransactionTables.tsx`、`TransactionOperationModal.tsx`、`TransactionBatchEditModal.tsx` | `tests/domain/transactionOperations.test.ts`、`tests/ui/primitives.test.tsx`、`tests/database/operations.test.ts` |
-| AI 分类建议 | `src/services/aiClassification.ts`、`src/settings.ts`、`src/ui/TransactionOperationModal.tsx` | `tests/services/aiClassification.test.ts`、SecretStorage 与真实 API 人工 smoke |
+| 单笔流水整理 | `src/ui/MonthEditor.tsx`、`src/ui/month/TransactionLedger.tsx` | `tests/ui/ledger.test.tsx`、`tests/database/operations.test.ts` |
 | ItemView 草稿恢复 | `src/ui/editorDraft.ts`、`src/views/AssetTrackEditorView.ts`、`src/main.ts` | `tests/ui/draftStore.test.ts`、`tests/ui/draftRecovery.test.tsx`、`tests/ui/editorView.test.ts` |
 | 备份与恢复 | `src/services/BackupService.ts` | `tests/services/backup.test.ts` |
 | 数据目录生命周期与设置持久化 | `src/main.ts`、`src/services/workspacePath.ts` | `tests/services/settings.test.ts`、`tests/ui/editorView.test.ts` |

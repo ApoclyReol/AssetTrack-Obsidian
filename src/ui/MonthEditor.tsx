@@ -10,12 +10,10 @@ import {
 } from "react";
 import { Notice, type App } from "obsidian";
 import type {
-  CsvColumnMapping
-} from "../types/csv";
-import type {
   DebtEdit,
   FixedAsset,
-  MonthSection
+  MonthSection,
+  RuleApplicationResult
 } from "../types/month";
 import type {
   AssetTrackSettings
@@ -85,12 +83,6 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   onDataChanged?: () => void;
   initialDraft?: MonthEditorDraftSnapshot;
   onSessionChange: (snapshot: EditorDraftSnapshot | null) => void;
-  getCsvMapping: (signature: string) => CsvColumnMapping | undefined;
-  saveCsvMapping: (
-    signature: string,
-    mapping: CsvColumnMapping
-  ) => Promise<void>;
-  clearCsvMapping?: (signature: string) => Promise<void>;
 }>(function MonthEditor({
   app,
   api,
@@ -130,6 +122,8 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   const {
     draft,
     categories,
+    rules,
+    rulesRevision,
     setRules,
     setRulesRevision,
     issues,
@@ -364,6 +358,32 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   const editDebt = (edit: DebtEdit) => commitLedgerRecord(() => api.editDebt(month, draft.revision, draft.debt_revision, edit));
   const saveTransaction = (row: Transaction) => commitLedgerRecord(() => api.editTransaction(month, draft.revision, { action: "save", row }));
   const saveProject = (edit: TransactionProjectEdit) => commitLedgerRecord(() => api.editTransaction(month, draft.revision, edit));
+  const applyMonthRules = async () => {
+    if (!draft || rulesRevision === null || !rules.length) return;
+    const resultRef: { current?: RuleApplicationResult } = {};
+    try {
+      await commitLedgerRecord(async () => {
+        resultRef.current = await api.applyRules(month);
+        return resultRef.current.workspace;
+      });
+    } catch (error) {
+      new Notice(messageFor(error));
+      return;
+    }
+    const result = resultRef.current;
+    if (!result) return;
+    const message = result.changed_count > 0
+      ? result.conflict_count > 0
+        ? t(`已应用并保存规则：更新 ${result.changed_count} 笔，${result.conflict_count} 笔冲突流水保持不变。`,
+            `Rules applied and saved: ${result.changed_count} updated; ${result.conflict_count} conflicting entries left unchanged.`)
+        : t(`规则已应用并保存，更新 ${result.changed_count} 笔流水。`,
+            `Rules applied and saved ${result.changed_count} transactions.`)
+      : result.conflict_count > 0
+        ? t(`没有流水可更新；${result.conflict_count} 笔存在规则冲突，保持不变。`,
+            `No transactions were updated; ${result.conflict_count} conflicting entries remain unchanged.`)
+        : t("当前流水无需更新。", "No current transactions needed an update.");
+    new Notice(message);
+  };
   const openTags = (row: Transaction) => {
     if (!app) return;
     new LedgerRecordModal(app, t("编辑标签", "Edit tags"), close =>
@@ -383,7 +403,7 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     }
   };
 
-  const saveAndClearImportFeedback = async (): Promise<boolean> => {
+  const saveAndClearStatementReceipt = async (): Promise<boolean> => {
     const saved = await save();
     if (saved) {
       setStatementReceipt(null);
@@ -392,7 +412,7 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     return saved;
   };
 
-  const saveAllAndClearImportFeedback = async (): Promise<boolean> => {
+  const saveAllAndClearStatementReceipt = async (): Promise<boolean> => {
     const saved = await saveAll();
     if (saved) {
       setStatementReceipt(null);
@@ -437,8 +457,8 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   actionRef.current = {
     requestDelete,
     openImport: openImport,
-    save: saveAndClearImportFeedback,
-    saveAll: saveAllAndClearImportFeedback,
+    save: saveAndClearStatementReceipt,
+    saveAll: saveAllAndClearStatementReceipt,
     discard: reloadCurrentSection,
     discardAll,
     getDraftSnapshot,
@@ -468,16 +488,12 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   };
   const statusBar = <MonthEditorStatusBar
     state={state}
-    feedback={null}
     workflow={workflow}
     issues={issues}
     lastSavedAt={lastSavedAt}
     activeSection={activeSection}
     compact={activeSection !== undefined}
     onNextStep={goToNextStep}
-    onRetryImport={openImport}
-    onSaveImport={saveAndClearImportFeedback}
-    onDismissImport={() => setStatementReceipt(null)}
     onViewTransactions={onNavigateSection
       ? () => { void onNavigateSection("transactions"); }
       : undefined}
@@ -519,9 +535,11 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
         deleteConfirm={deleteConfirm}
         showDeleteConfirm={showDeleteConfirm}
         onOpenImport={openImport}
+        onApplyRules={app ? () => void applyMonthRules() : undefined}
+        canApplyRules={rules.length > 0 && rulesRevision !== null}
         onAddTransaction={app ? () => openRecord() : undefined}
         onReload={reloadCurrentSection}
-        onSave={async () => { await saveAndClearImportFeedback(); }}
+        onSave={async () => { await saveAndClearStatementReceipt(); }}
         onLoad={load}
         onRequestDelete={requestDelete}
         onDelete={deleteMonth}
@@ -541,7 +559,7 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
             </button>
             <button type="button" disabled={state.kind === "pending"} onClick={() =>
               void (dirtySections.length === 1 && dirtySections[0] === activeSection
-                ? saveAndClearImportFeedback() : saveAllAndClearImportFeedback())}>
+                ? saveAndClearStatementReceipt() : saveAllAndClearStatementReceipt())}>
               {t("保存草稿", "Save draft")}
             </button>
           </div>

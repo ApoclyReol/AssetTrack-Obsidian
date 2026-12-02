@@ -5,7 +5,8 @@ import type {
 import { AssetTrackError } from "../application/errors";
 import { monthEnd, previousMonth } from "../domain/dates";
 import { roundHalfEven, sum } from "../domain/money";
-import { MAX_IMPORT_FILE_BYTES } from "./csvImportCommit";
+
+export const MAX_STATEMENT_FILE_BYTES = 20 * 1024 * 1024;
 
 export type MonthMetrics = {
   asset: number;
@@ -33,7 +34,7 @@ export function draftReducer(
 }
 
 export async function readImportFile(file: File): Promise<ArrayBuffer> {
-  if (file.size > MAX_IMPORT_FILE_BYTES) {
+  if (file.size > MAX_STATEMENT_FILE_BYTES) {
     throw new AssetTrackError({
       code: "import.file_too_large",
       status: 422,

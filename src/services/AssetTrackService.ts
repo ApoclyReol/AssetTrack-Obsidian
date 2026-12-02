@@ -1,9 +1,7 @@
 import type {
   RuleCandidate
 } from "../types/rules";
-import type {
-  Transaction
-} from "../types/transactions";
+import type { Transaction } from "../types/transactions";
 import type {
   AnalysisPort,
   BackupPort,
@@ -22,15 +20,6 @@ export interface AssetTrackService
     AnalysisPort,
     BackupPort,
     RuntimePort {
-  applyRules(
-    month: string,
-    rows: Transaction[]
-  ): Promise<{
-    base_revision: number;
-    rules_revision: number;
-    proposed_rows: Transaction[];
-    issues: Array<Record<string, unknown>>;
-  }>;
   ruleCandidates(
     month: string,
     rows: Transaction[],

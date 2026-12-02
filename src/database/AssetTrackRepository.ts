@@ -41,6 +41,7 @@ import type {
   FixedAsset,
   MonthSectionSaveRequest,
   MonthOverview,
+  RuleApplicationResult,
   MonthWorkspace
 } from "../types/month";
 import type {
@@ -61,6 +62,7 @@ import type {
   OperationPreview
 } from "../types/operations";
 import { calculateMonthly } from "../domain/calculator";
+import { previewTransactionOperation } from "../domain/transactionOperations";
 import {
   isMonth,
   localMonth,
@@ -1440,16 +1442,63 @@ export class AssetTrackRepository {
     return this.operations.details(this.db(), operationId);
   }
 
-  rulesPreview(month: string, input: Transaction[]): {
-    base_revision: number;
-    rules_revision: number;
-    proposed_rows: Transaction[];
-    issues: Array<Record<string, unknown>>;
-  } {
-    if (!isMonth(month)) {
-      throw new RepositoryValidationError({ code: "month.invalid", params: { month } });
-    }
-    return this.ruleHistory.rulesPreview(this.db(), month, input);
+  async applyRules(month: string): Promise<RuleApplicationResult> {
+    if (!isMonth(month)) throw new RepositoryValidationError({ code: "month.invalid", params: { month } });
+    const result = await this.manager.write((db) => {
+      const status = this.monthStatus(db, month);
+      if (status?.status === "locked") {
+        throw new RepositoryValidationError({ code: "month.locked", params: { month } });
+      }
+      // Direct commands read current rows and saved rules under this write
+      // transaction; they do not submit a potentially stale UI snapshot.
+      const revision = this.checkMonthRevision(db, month, Number(status?.revision ?? 0));
+      const ruleData = this.ruleHistory.ruleWorkspaceShell(db);
+      const transactions = this.monthTransactions(db, month);
+      const transactionIds = transactions.flatMap((row) => typeof row.id === "number" ? [row.id] : []);
+      const operation = previewTransactionOperation(transactions, {
+        month,
+        operation_type: "apply-rules",
+        transaction_ids: transactionIds,
+        expected_revision: revision,
+        rules_revision: ruleData.rules_revision,
+        source_page: "记录/流水",
+        business_tab: "all"
+      }, ruleData.rules);
+      const pendingLog = {
+        preview: operation.preview,
+        selection: operation.preview.changes.map((change) =>
+          change.transaction_key ?? (change.transaction_id === null ? "" : `id:${change.transaction_id}`)
+        )
+      };
+      let workspace: MonthWorkspace;
+      if (operation.preview.change_count > 0 || operation.preview.failure_count > 0) {
+        const logs = this.monthWrites.validateOperationLogs(db, month, operation.rows, [pendingLog]);
+        if (operation.preview.change_count > 0) {
+          const nextRevision = this.monthWrites.saveMonthSection(db, month, {
+            expected_revision: revision,
+            section: "transactions",
+            transactions: operation.rows,
+            operation_logs: logs
+          });
+          logs.forEach((entry) => this.operations.write(db, entry.preview, entry.selection));
+          workspace = this.getMonthFromDb(month, db);
+          workspace.revision = nextRevision;
+        } else {
+          logs.forEach((entry) => this.operations.write(db, entry.preview, entry.selection));
+          workspace = this.getMonthFromDb(month, db);
+        }
+      } else {
+        workspace = this.getMonthFromDb(month, db);
+      }
+      return {
+        workspace,
+        changed_count: operation.preview.change_count,
+        skipped_count: operation.preview.skipped_count,
+        conflict_count: operation.preview.failure_count
+      };
+    });
+    if (result.changed_count > 0) this.monthsCache = null;
+    return result;
   }
 
   ruleWorkspaceShell(): RuleWorkspaceShell {

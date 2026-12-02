@@ -10,9 +10,6 @@ import {
 } from "../constants";
 import { AssetTrackEditorApp } from "../ui/AssetTrackEditorApp";
 import type AssetTrackPlugin from "../main";
-import type {
-  CsvColumnMapping
-} from "../types/csv";
 import { chooseAction, confirmAction, type ChoiceAction } from "../ui/ConfirmModal";
 import { displayError, t } from "../i18n";
 import { AssetTrackErrorBoundary } from "../ui/AssetTrackErrorBoundary";
@@ -53,20 +50,6 @@ export class AssetTrackEditorView extends ItemView {
   private readonly notifyDataChanged = (): void => {
     this.plugin.notifyDataChanged();
   };
-  private readonly getCsvMapping = (
-    signature: string
-  ): CsvColumnMapping | undefined =>
-    this.plugin.csvMapping(signature)?.mapping;
-  private readonly saveCsvMapping = (
-    headerSignature: string,
-    mapping: CsvColumnMapping
-  ): Promise<void> => this.plugin.saveCsvMapping({
-    header_signature: headerSignature,
-    mapping,
-    updated_at: new Date().toISOString()
-  });
-  private readonly clearCsvMapping = (headerSignature: string): Promise<void> =>
-    this.plugin.clearCsvMapping(headerSignature);
   private readonly confirmAction = (
     title: string,
     message: string,
@@ -245,10 +228,7 @@ export class AssetTrackEditorView extends ItemView {
           onSessionChange: this.onSessionChange,
           onStateChange: this.onStateChange,
           notifyDataChanged: this.notifyDataChanged,
-          subscribeDataChanges: this.subscribeDataChanges,
-          getCsvMapping: this.getCsvMapping,
-          saveCsvMapping: this.saveCsvMapping,
-          clearCsvMapping: this.clearCsvMapping
+          subscribeDataChanges: this.subscribeDataChanges
         })
       )
     );

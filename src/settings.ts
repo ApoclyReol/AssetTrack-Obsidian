@@ -31,7 +31,6 @@ import type { BackupValidation } from "./types/backup";
 
 export const DEFAULT_SETTINGS: AssetTrackSettings = {
   dataDirectory: "",
-  csvMappings: [],
   baseCurrency: "CNY",
   currencyFormat: "standard",
   reconciliationTolerance: 100

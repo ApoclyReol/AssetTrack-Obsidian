@@ -5,7 +5,7 @@ import type {
   FixedAsset
 } from "../../types/month";
 import { MonthDebtSection } from "../MonthDebtSection";
-import { FixedAssetTable } from "../TransactionTables";
+import { FixedAssetTable } from "../FixedAssetTable";
 
 export function MonthEditorSupplementalSections({
   app,

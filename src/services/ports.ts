@@ -1,4 +1,3 @@
-import type { MergeTransactionsRequest, MergePreviewResult } from "../domain/transactionMerge";
 import type { StatementResult } from "../types/statement";
 import type {
   AccountDefinition,
@@ -28,22 +27,15 @@ import type {
   ProductRenameResult
 } from "../types/history";
 import type {
-  CsvColumnMapping,
-  CsvImportPreview,
-  CsvInspection,
-  CsvStructureSelection
-} from "../types/csv";
-import type {
   CurrentAsset,
   DebtEdit,
   FixedAsset,
   MonthSectionSaveRequest,
   MonthOverview,
+  RuleApplicationResult,
   MonthWorkspace
 } from "../types/month";
 import type {
-  OperationPreview,
-  TransactionOperationPreviewRequest,
   OperationAuditContext,
   PendingOperationLog
 } from "../types/operations";
@@ -103,23 +95,7 @@ export interface MonthEditorPort extends RuleLookupPort, RuleWritePort {
     month: string,
     rows: Transaction[]
   ): Promise<{ issues: Array<Record<string, unknown>> }>;
-  previewTransactionMerge(request: MergeTransactionsRequest): Promise<MergePreviewResult>;
-  previewTransactionOperation(
-    request: TransactionOperationPreviewRequest
-  ): Promise<{ preview: OperationPreview; rows: Transaction[] }>;
-  inspectCsv(
-    month: string,
-    filename: string,
-    content: ArrayBuffer,
-    selection?: CsvStructureSelection
-  ): Promise<CsvInspection>;
-  previewMappedCsv(
-    month: string,
-    filename: string,
-    content: ArrayBuffer,
-    mapping: CsvColumnMapping,
-    selection?: CsvStructureSelection
-  ): Promise<CsvImportPreview>;
+  applyRules(month: string): Promise<RuleApplicationResult>;
   categories(): Promise<{ revision: number; rows: CategoryDefinition[] }>;
   taxonomy?: () => Promise<TaxonomyWorkspace>;
   saveTaxonomy?: (

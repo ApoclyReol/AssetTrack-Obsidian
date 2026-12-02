@@ -4,15 +4,16 @@ import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { AssetTrackError } from "../../src/application/errors";
 import {
   IssueList,
   NumberField,
+  messageFor,
   number,
   orderedIssues,
   transactionAmount,
   transactionInputValue
 } from "../../src/ui/editorPrimitives";
-import { countAssignedCategories } from "../../src/ui/month/useTransactionOperations";
 import type { Transaction } from "../../src/types/transactions";
 import { ActionTableHeader, StaticTableHeader } from "../../src/ui/TablePrimitives";
 import {
@@ -170,13 +171,11 @@ describe("editor issue presentation", () => {
     );
   });
 
-  it("counts only canonical category keys as assigned categories", () => {
-    expect(countAssignedCategories([
-      { category_key: null },
-      { category_key: "" },
-      { category_key: "  " },
-      { category_key: "cat-food" }
-    ])).toBe(1);
+  it("keeps batch-operation errors on the stable localized message path", () => {
+    expect(messageFor(new AssetTrackError({
+      code: "operation.preview_draft_mismatch",
+      status: 409
+    }))).toContain("预览");
   });
 });
 

@@ -1,15 +1,10 @@
-import { previewTransactionMerge, type MergeTransactionsRequest, type MergePreviewResult } from "../domain/transactionMerge";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AssetTrackRepository } from "../database/AssetTrackRepository";
 import { DatabaseManager } from "../database/DatabaseManager";
 import { CURRENT_SCHEMA_VERSION } from "../database/schema";
-import { inspectCsv, previewCsv, readStandardStatement } from "../domain/csv";
-import {
-  previewTransactionOperation as buildTransactionOperationPreview,
-  validateTransactionOperationRequest
-} from "../domain/transactionOperations";
+import { readStandardStatement } from "../domain/csv";
 import type {
   AccountDefinition,
   AttributeGroup,
@@ -20,6 +15,7 @@ import type {
   TagDefinition,
   TaxonomyWorkspace
 } from "../types/configuration";
+import type { RuleApplicationResult } from "../types/month";
 import type {
   AnnualOverview
 } from "../types/analysis";
@@ -38,12 +34,6 @@ import type {
   ProductHistoryIndexResult
 } from "../types/history";
 import type {
-  CsvColumnMapping,
-  CsvImportPreview,
-  CsvInspection,
-  CsvStructureSelection
-} from "../types/csv";
-import type {
   CurrentAsset,
   DebtEdit,
   FixedAsset,
@@ -55,11 +45,7 @@ import type {
   Transaction, TransactionEdit
 } from "../types/transactions";
 import type { AnalysisRuntimeSettings } from "../types/settings";
-import type {
-  TransactionOperationPreviewRequest,
-  OperationAuditContext,
-  OperationPreview
-} from "../types/operations";
+import type { OperationAuditContext, OperationPreview } from "../types/operations";
 import type {
   RuleCandidate,
   SavedRule,
@@ -233,162 +219,9 @@ export class LocalAssetTrackService implements AssetTrackService {
     return { issues: this.repository.validateTransactionRows(month, rows) };
   }
 
-  async applyRules(
-    month: string,
-    rows: Transaction[]
-  ): Promise<{
-    base_revision: number;
-    rules_revision: number;
-    proposed_rows: Transaction[];
-    issues: Array<Record<string, unknown>>;
-  }> {
+  async applyRules(month: string): Promise<RuleApplicationResult> {
     this.ready();
-    return this.repository.rulesPreview(month, rows);
-  }
-
-  async previewTransactionMerge(request: MergeTransactionsRequest): Promise<MergePreviewResult> {
-    this.ready();
-    const workspace = await this.repository.getMonth(request.month);
-    if (request.expected_revision !== workspace.revision) {
-      throw new AssetTrackError({ code: "revision_conflict", status: 409 });
-    }
-    const result = previewTransactionMerge(request);
-    const issues = this.repository.validateTransactionRows(request.month, request.rows);
-    if (issues.some((issue) => issue.blocking)) throw new AssetTrackError({ code: "transaction.validation_failed", status: 422 });
-    const mergedIssues = this.repository.validateTransactionRows(request.month, result.rows);
-    if (mergedIssues.some((issue) => issue.blocking)) throw new AssetTrackError({ code: "transaction.validation_failed", status: 422 });
-    return result;
-  }
-
-  async previewTransactionOperation(
-    request: TransactionOperationPreviewRequest
-  ): Promise<{ preview: OperationPreview; rows: Transaction[] }> {
-    this.ready();
-    const requestIssues = validateTransactionOperationRequest(request.rows, request);
-    if (requestIssues.length) {
-      const issue = requestIssues[0];
-      throw new AssetTrackError({
-        code: issue.code,
-        status: 422,
-        params: issue.params
-      });
-    }
-    const currentRules = this.repository.rules();
-    if (request.rules_revision !== undefined && request.rules_revision !== currentRules.revision) {
-      throw new AssetTrackError({
-        code: "rules.revision_conflict",
-        status: 409,
-        params: {
-          expected_rules_revision: request.rules_revision,
-          actual_rules_revision: currentRules.revision
-        }
-      });
-    }
-    const ruleRows = request.rules ?? currentRules.rows;
-    if (request.operation_type === "bulk-edit-category") {
-      const targetKey = request.target_category_key?.trim() ?? "";
-      const category = this.repository.categories().rows.find((row) => row.category_key === targetKey);
-      const targetValue = request.target_value?.trim() ?? "";
-      const selected = request.rows.filter((row, index) => {
-        const id = typeof row.id === "number" ? row.id : null;
-        return (id !== null && request.transaction_ids.includes(id))
-          || (request.transaction_keys ?? []).includes(
-            row.id !== undefined ? `id:${row.id}` : `client:${row.client_id ?? `row-${index}`}`
-          );
-      });
-      if (!targetKey && !targetValue) {
-        return buildTransactionOperationPreview(
-          request.rows,
-          request,
-          ruleRows as import("../domain/rules").RuleRow[]
-        );
-      }
-      if (!category || !category.is_active) {
-        throw new AssetTrackError({
-          code: "transaction.category.invalid_target",
-          status: 422,
-        });
-      }
-      if (selected.some((row) => (row.type === "代付" ? "支出" : row.type) !== category.transaction_type)) {
-        throw new AssetTrackError({
-          code: "transaction.category.mismatched_target",
-          status: 422,
-        });
-      }
-    }
-    if (request.operation_type === "bulk-add-tag"
-      || request.operation_type === "bulk-remove-tag"
-      || request.operation_type === "bulk-replace-tags") {
-      const taxonomy = this.repository.taxonomy();
-      const definitions = new Map(taxonomy.tags.map((tag) => [tag.tag_key, tag] as const));
-      const targetKeys = request.operation_type === "bulk-replace-tags" || Boolean(request.target_tag_keys?.length)
-        ? [...new Set((request.target_tag_keys ?? []).map((key) => key.trim()).filter(Boolean))]
-        : [request.target_tag_key?.trim() ?? ""];
-      for (const targetKey of targetKeys) {
-        const definition = definitions.get(targetKey);
-        if (!definition || (request.operation_type !== "bulk-remove-tag" && !definition.is_active)) {
-          throw new AssetTrackError({
-            code: "transaction.tag.invalid_target",
-            status: 422,
-            params: { tag_key: targetKey }
-          });
-        }
-      }
-    }
-    const normalizedRequest = request.operation_type === "bulk-edit-category"
-      && request.target_category_key?.trim()
-      ? {
-          ...request,
-          // category_key is the identity; always carry the current canonical
-          // name into the preview so the operation log cannot fail later only
-          // because a caller supplied a stale display label.
-          target_value: this.repository.categories().rows.find((row) =>
-            row.category_key === request.target_category_key?.trim()
-          )?.name ?? request.target_value
-        }
-      : request;
-    return buildTransactionOperationPreview(
-      normalizedRequest.rows,
-      normalizedRequest,
-      ruleRows as import("../domain/rules").RuleRow[]
-    );
-  }
-
-  async inspectCsv(
-    month: string,
-    filename: string,
-    content: ArrayBuffer,
-    selection?: CsvStructureSelection
-  ): Promise<CsvInspection> {
-    return inspectCsv(month, filename, Buffer.from(content), selection);
-  }
-
-  async previewMappedCsv(
-    month: string,
-    filename: string,
-    content: ArrayBuffer,
-    mapping: CsvColumnMapping,
-    selection?: CsvStructureSelection
-  ): Promise<CsvImportPreview> {
-    this.ready();
-    const preview = previewCsv(
-      month,
-      filename,
-      Buffer.from(content),
-      mapping,
-      selection
-    );
-    const categories = this.repository.categories().rows;
-    const byName = new Map(categories.map((category) => [category.name, category]));
-    preview.rows = preview.rows.map((row) => {
-      const definition = byName.get(row.category);
-      if (["加仓", "提现"].includes(row.type)) {
-        return { ...row, category: "", category_key: null };
-      }
-      return { ...row, category_key: definition?.category_key ?? null };
-    });
-    preview.issues = this.repository.validateTransactionRows(month, preview.rows);
-    return preview;
+    return this.repository.applyRules(month);
   }
 
   async ruleCandidates(

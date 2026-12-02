@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { categoryKey } from "../../src/database/schema";
 import { fixture } from "./databaseTestFixtures";
+import { applyRules } from "../../src/domain/rules";
 
 describe("configuration repository", () => {
 
@@ -328,9 +329,10 @@ it("saves category definitions and rules through separate revisions", async () =
     ]);
     expect(saved.rows).toHaveLength(2);
     const original = { type: "支出", product: "拿铁大杯", counterparty: "示例咖啡店", transaction_date: "2026-01-10", amount: 20, category: "" };
-    const first = repository.rulesPreview("2026-01", [original]).proposed_rows;
+    const savedRules = repository.ruleWorkspaceShell().rules;
+    const first = applyRules([original], savedRules);
     expect(first[0]).toMatchObject({ product: original.product, category_key: food, unified_product_name: "统一饮品" });
-    expect(repository.rulesPreview("2026-01", first).proposed_rows[0]).toMatchObject({ category_key: food });
+    expect(applyRules(first, savedRules)[0]).toMatchObject({ category_key: food });
   });
 
   it("keeps an account referenced only by investment transactions as inactive", async () => {
