@@ -16,20 +16,20 @@ function statement(...body: string[]) {
 }
 
 describe("standard statement upgrade and import", () => {
-  it("accepts common dates and compatible column names while still validating the required fields", () => {
+  it("accepts common dates and compatible column names while still validating the required fields", async () => {
     const parse = (body: string) => readStandardStatement("账单.csv", Buffer.from(body));
     const aliases = "交易时间,交易类型,交易金额,商品名称,交易对手,分类,标签,项目名\n";
-    expect(parse(aliases + [
+    expect((await parse(aliases + [
       "2026/1/3 12:31:40,支出,18.50,午餐,食堂,餐饮基础,午餐 工作日,聚餐",
       "2026年1月4日,支出,5,饭团,便利店,,,",
       "20260105,支出,25,套餐,食堂,,,"
-    ].join("\n")).map(row => [row.date, row.project, row.tags])).toEqual([
+    ].join("\n"))).map(row => [row.date, row.project, row.tags])).toEqual([
       ["2026-01-03", "聚餐", ["午餐", "工作日"]], ["2026-01-04", "", []], ["2026-01-05", "", []]
     ]);
-    expect(() => parse("日期," + aliases + "2026-01-03,2026-01-03,支出,18,午餐,食堂,,,"))
-      .toThrow("请合并重复的列：日期");
-    expect(() => parse(aliases + "2026/1,付款,-2.003,午餐,食堂,,,"))
-      .toThrow("2 行：日期、收支、金额");
+    await expect(parse("日期," + aliases + "2026-01-03,2026-01-03,支出,18,午餐,食堂,,,"))
+      .rejects.toThrow("请合并重复的列：日期");
+    await expect(parse(aliases + "2026/1,付款,-2.003,午餐,食堂,,,"))
+      .rejects.toThrow("2 行：日期、收支、金额");
     const workbook = XLSX.utils.book_new();
     const sheet = XLSX.utils.aoa_to_sheet([
       ["日期", "收支", "金额", "商品", "交易对方"],
@@ -38,7 +38,7 @@ describe("standard statement upgrade and import", () => {
     ]);
     XLSX.utils.book_append_sheet(workbook, sheet, "账单");
     const file = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
-    expect(readStandardStatement("账单.xlsx", file).map(row => row.date)).toEqual(["2026-01-06", "2026-01-07"]);
+    expect((await readStandardStatement("账单.xlsx", file)).map(row => row.date)).toEqual(["2026-01-06", "2026-01-07"]);
   });
 
   it("prefers the explicit project column and rejects undefined categories atomically", async () => {

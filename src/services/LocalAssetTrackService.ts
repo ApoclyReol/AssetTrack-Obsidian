@@ -84,7 +84,7 @@ export class LocalAssetTrackService implements AssetTrackService {
   async importStatement(_month: string, filename: string, content: ArrayBuffer, allowExisting = false) {
     this.ready();
     const buffer = Buffer.from(content);
-    const rows = readStandardStatement(filename, buffer);
+    const rows = await readStandardStatement(filename, buffer);
     const fileMonth = rows[0].date.slice(0, 7);
     return this.repository.importStatement(fileMonth, { filename, rows, allowExisting,
       digest: createHash("sha256").update(buffer).digest("hex"), content: buffer.toString("base64") });
@@ -98,7 +98,7 @@ export class LocalAssetTrackService implements AssetTrackService {
   async statementRuleSource(id: number, sourceRow: number) {
     const source = await this.statementFile(id);
     if (!source) return null;
-    const row = readStandardStatement(source.filename, Buffer.from(source.content, "base64"))
+    const row = (await readStandardStatement(source.filename, Buffer.from(source.content, "base64")))
       .find(entry => entry.row === sourceRow);
     return row ? { product: row.product, counterparty: row.counterparty, amount: row.amount,
       unified_product_name: row.project || null } : null;

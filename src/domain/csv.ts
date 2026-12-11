@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { AssetTrackError } from "../application/errors";
 import { normalizeDate } from "./dates";
 import { scalarText } from "./text";
@@ -79,13 +78,18 @@ function parseRows(content: string, delimiter: CsvDelimiter, preserveBlankRows: 
   return rows;
 }
 
-export function readStandardStatement(filename: string, content: Buffer): StatementRow[] {
-  const workbook = /\.xlsx?$/i.test(filename) ? XLSX.read(content, { type: "buffer", cellDates: true }) : null;
-  if (workbook && workbook.SheetNames.length !== 1) {
+async function readSpreadsheetRows(content: Buffer): Promise<unknown[][]> {
+  const { read, utils } = await import("xlsx");
+  const workbook = read(content, { type: "buffer", cellDates: true });
+  if (workbook.SheetNames.length !== 1) {
     throw new AssetTrackError({ code: "statement.single_sheet", status: 422, message: "标准账单应只包含一个工作表。" });
   }
-  const matrix: unknown[][] = workbook
-    ? XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, raw: true, defval: "", blankrows: true })
+  return utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, raw: true, defval: "", blankrows: true });
+}
+
+export async function readStandardStatement(filename: string, content: Buffer): Promise<StatementRow[]> {
+  const matrix: unknown[][] = /\.xlsx?$/i.test(filename)
+    ? await readSpreadsheetRows(content)
     : (() => {
       const decoded = decodeCsv(content);
       return parseRows(decoded, delimiterFor(decoded), true);

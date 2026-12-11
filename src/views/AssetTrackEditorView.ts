@@ -1,6 +1,6 @@
 import { ItemView, Notice, WorkspaceLeaf, type ViewStateResult } from "obsidian";
 import { createRoot, type Root } from "react-dom/client";
-import { createElement } from "react";
+import { createElement, lazy, Suspense } from "react";
 import {
   ANALYSIS_MODES,
   EDITOR_MODES,
@@ -8,7 +8,6 @@ import {
   type AnalysisMode,
   type EditorMode
 } from "../constants";
-import { AssetTrackEditorApp } from "../ui/AssetTrackEditorApp";
 import type AssetTrackPlugin from "../main";
 import { chooseAction, confirmAction, type ChoiceAction } from "../ui/ConfirmModal";
 import { displayError, t } from "../i18n";
@@ -17,6 +16,11 @@ import {
   DRAFT_RECOVERY_EPHEMERAL_KEY,
   type EditorDraftSnapshot
 } from "../ui/editorDraft";
+
+const AssetTrackEditorApp = lazy(async () => {
+  const { AssetTrackEditorApp } = await import("../ui/AssetTrackEditorApp");
+  return { default: AssetTrackEditorApp };
+});
 
 export interface AssetTrackViewState extends Record<string, unknown> {
   mode?: EditorMode;
@@ -212,24 +216,28 @@ export class AssetTrackEditorView extends ItemView {
       createElement(
         AssetTrackErrorBoundary,
         { onReload: () => this.refresh() },
-        createElement(AssetTrackEditorApp, {
-          app: this.app,
-          api: this.plugin.api,
-          settings: this.plugin.settings,
-          initialMode: this.state.mode ?? "analysis",
-          initialAnalysisMode: this.state.analysisMode ?? "annual",
-          initialMonth: this.state.month,
-          initialDraft: this.sessionSnapshot ?? undefined,
-          hostWindow: this.contentEl.ownerDocument.defaultView
-            ?? this.containerEl.ownerDocument.defaultView
-            ?? activeWindow,
-          confirmAction: this.confirmAction,
-          chooseAction: this.chooseAction,
-          onSessionChange: this.onSessionChange,
-          onStateChange: this.onStateChange,
-          notifyDataChanged: this.notifyDataChanged,
-          subscribeDataChanges: this.subscribeDataChanges
-        })
+        createElement(
+          Suspense,
+          { fallback: createElement("p", { role: "status" }, t("正在加载 Asset Track…", "Loading Asset Track…")) },
+          createElement(AssetTrackEditorApp, {
+            app: this.app,
+            api: this.plugin.api,
+            settings: this.plugin.settings,
+            initialMode: this.state.mode ?? "analysis",
+            initialAnalysisMode: this.state.analysisMode ?? "annual",
+            initialMonth: this.state.month,
+            initialDraft: this.sessionSnapshot ?? undefined,
+            hostWindow: this.contentEl.ownerDocument.defaultView
+              ?? this.containerEl.ownerDocument.defaultView
+              ?? activeWindow,
+            confirmAction: this.confirmAction,
+            chooseAction: this.chooseAction,
+            onSessionChange: this.onSessionChange,
+            onStateChange: this.onStateChange,
+            notifyDataChanged: this.notifyDataChanged,
+            subscribeDataChanges: this.subscribeDataChanges
+          })
+        )
       )
     );
   }
