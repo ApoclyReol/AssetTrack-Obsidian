@@ -13,7 +13,7 @@ focused monthly review: import what already exists, resolve the few things that 
 judgment, check the result, and move on.
 
 > [!IMPORTANT]
-> **3.0.0 is being prepared for release.** If you are upgrading from 2.3.5, keep a separate backup
+> Current release: [**3.0.0**](https://github.com/ApoclyReol/AssetTrack-Obsidian/releases/tag/3.0.0). If you are upgrading from 2.3.5, keep a separate backup
 > and read the [upgrade and rollback guide](docs/product/upgrade-3.md). The ledger is migrated only
 > after you choose **Back up and upgrade** in the new version.
 

@@ -11,7 +11,7 @@ Asset Track 是一款面向月度结算的本地私有个人财务工具。它�
 账单，处理少量需要你判断的问题，检查结果，然后结束本月整理。
 
 > [!IMPORTANT]
-> **3.0.0 发布准备中。** 从 2.3.5 升级前，请先阅读[升级与回退说明](docs/product/upgrade-3.md)，
+> 当前版本：[**3.0.0**](https://github.com/ApoclyReol/AssetTrack-Obsidian/releases/tag/3.0.0)。 从 2.3.5 升级前，请先阅读[升级与回退说明](docs/product/upgrade-3.md)，
 > 并保留一份独立备份。打开新版时选择「备份并升级」后，插件才会迁移旧账本。
 
 ## 为什么使用 Asset Track
