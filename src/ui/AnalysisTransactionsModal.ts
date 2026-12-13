@@ -92,16 +92,20 @@ export class AnalysisTransactionsModal extends ManagedModal {
     const region = this.contentEl.createDiv({ cls: "asset-track-analysis-detail-list", attr: {
       role: "region", "aria-label": t("逐笔流水", "Transactions"), tabindex: "0"
     } });
-    const table = region.createEl("table");
+    const table = region.createEl("table", { cls: "asset-track-drilldown-table" });
     const header = table.createEl("thead").createEl("tr");
-    [t("日期", "Date"), t("商品", "Item"), t("交易对手", "Counterparty"), t("分类", "Category"), t("金额", "Amount")]
-      .forEach((text) => header.createEl("th", { text, attr: { scope: "col" } }));
+    const columns = [
+      { key: "date", label: t("日期", "Date") }, { key: "item", label: t("商品", "Item") },
+      { key: "counterparty", label: t("交易对手", "Counterparty") }, { key: "category", label: t("分类", "Category") },
+      { key: "amount", label: t("金额", "Amount") }
+    ];
+    for (const { key, label } of columns) header.createEl("th", { text: label, attr: { scope: "col", "data-column": key } });
     const body = table.createEl("tbody");
     const renderEntry = (entry: Transaction, inGroup: boolean): HTMLTableRowElement => {
       const tr = body.createEl("tr", { cls: inGroup ? "asset-track-analysis-detail-group-entry" : undefined });
       [entry.transaction_date || "—", entry.product || "—", entry.counterparty || "—",
         category(entry) || t("未分类", "Uncategorized"), money(net(entry))]
-        .forEach((text) => tr.createEl("td", { text }));
+        .forEach((text, index) => tr.createEl("td", { text, attr: { "data-column": columns[index].key } }));
       return tr;
     };
     for (const group of groups.values()) {
@@ -110,7 +114,7 @@ export class AnalysisTransactionsModal extends ManagedModal {
         continue;
       }
       const tr = body.createEl("tr", { cls: "asset-track-analysis-detail-group" });
-      const cell = tr.createEl("td", { attr: { colspan: "5" } });
+      const cell = tr.createEl("td", { attr: { colspan: String(columns.length) } });
       const button = cell.createEl("button", { attr: { type: "button", "aria-expanded": "true" } });
       button.createSpan({ cls: "asset-track-analysis-detail-chevron", text: "›", attr: { "aria-hidden": "true" } });
       button.createSpan({ text: group.name });

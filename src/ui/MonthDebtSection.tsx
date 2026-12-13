@@ -9,14 +9,6 @@ import { LedgerRecordModal } from "./month/LedgerRecordModal";
 import { confirmAction } from "./ConfirmModal";
 import { StaticTableHeader } from "./TablePrimitives";
 
-export function debtSummary(rows: DebtRecord[]): { openAmount: number; paidCount: number } {
-  return {
-    openAmount: rows.filter(row => !row.is_paid).reduce((total, row) =>
-      total + (row.remaining_amount === undefined ? row.amount : Math.sign(row.amount) * row.remaining_amount), 0),
-    paidCount: rows.filter(row => row.is_paid).length
-  };
-}
-
 export function MonthDebtSection({ app, month, rows, onEdit, disabled, hideHeader = false }: {
   app?: App;
   month: string;

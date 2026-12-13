@@ -74,13 +74,14 @@ describe("base currency chooser", () => {
     const tab = new AssetTrackSettingTab({} as App, plugin as unknown as AssetTrackPlugin);
     const groups = tab.getSettingDefinitions();
     const display = groups.find(item => "heading" in item && item.heading === "显示与分析");
-    expect(display).toMatchObject({ items: expect.arrayContaining([
-      expect.objectContaining({ control: {
-        type: "dropdown", key: "baseCurrency", options: expect.objectContaining({
-          CNY: "人民币 (CNY)", USD: "美元 (USD)", EUR: "欧元 (EUR)", SEK: "SEK（当前币种）"
-        })
-      } })
-    ]) });
+    if (!display || !("items" in display) || !display.items) throw new Error("Missing display settings");
+    const currency = display.items.find(item => "control" in item && item.control?.key === "baseCurrency");
+    if (!currency || !("control" in currency)) throw new Error("Missing currency setting");
+    expect(currency.control).toMatchObject({
+      type: "dropdown", key: "baseCurrency", options: {
+        CNY: "人民币 (CNY)", USD: "美元 (USD)", EUR: "欧元 (EUR)", SEK: "SEK（当前币种）"
+      }
+    });
     expect(settings.baseCurrency).toBe("SEK");
     await tab.setControlValue("baseCurrency", "invalid");
     expect(updateSettings).not.toHaveBeenCalled();

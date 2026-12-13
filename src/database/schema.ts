@@ -1177,41 +1177,6 @@ function migrateSchema9To10InTransaction(db: DatabaseSync): SchemaMigrationRepor
   return report;
 }
 
-export function migrateSchema9To10(db: DatabaseSync): SchemaMigrationReport {
-  registerSchemaFunctions(db);
-  const version = Number(
-    (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version
-  );
-  if (version !== SCHEMA9_VERSION) {
-    const report: SchemaMigrationReport = {
-      from_version: SCHEMA9_VERSION,
-      to_version: SCHEMA10_VERSION,
-      category_count: 0,
-      rule_count: 0,
-      preserved_row_counts: {},
-      issues: [{
-        code: "legacy_schema_invalid",
-        message: `只支持从 schema ${SCHEMA9_VERSION} 迁移到 schema ${SCHEMA10_VERSION}，当前版本为 ${version}`,
-        rule_ids: []
-      }]
-    };
-    throw new SchemaMigrationError(report);
-  }
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const report = migrateSchema9To10InTransaction(db);
-    db.exec("COMMIT");
-    return report;
-  } catch (error) {
-    try {
-      db.exec("ROLLBACK");
-    } catch {
-      // Keep the original migration error authoritative.
-    }
-    throw error;
-  }
-}
-
 function createTaxonomyTables(db: DatabaseSync): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS attribute_groups (
@@ -1394,37 +1359,6 @@ function migrateSchema11To12InTransaction(db: DatabaseSync, preserveLegacyAttrib
   return report;
 }
 
-export function migrateSchema11To12(
-  db: DatabaseSync,
-  options: { preserveLegacyAttributes?: boolean } = {}
-): SchemaMigrationReport {
-  registerSchemaFunctions(db);
-  const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-  if (version !== SCHEMA11_VERSION) {
-    throw new SchemaMigrationError({
-      from_version: SCHEMA11_VERSION,
-      to_version: SCHEMA12_VERSION,
-      category_count: 0,
-      rule_count: 0,
-      preserved_row_counts: {},
-      issues: [{
-        code: "legacy_schema_invalid",
-        message: `只支持从 schema ${SCHEMA11_VERSION} 迁移到 schema ${SCHEMA12_VERSION}，当前版本为 ${version}`,
-        rule_ids: []
-      }]
-    });
-  }
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const report = migrateSchema11To12InTransaction(db, options.preserveLegacyAttributes ?? true);
-    db.exec("COMMIT");
-    return report;
-  } catch (error) {
-    try { db.exec("ROLLBACK"); } catch { /* preserve original error */ }
-    throw error;
-  }
-}
-
 function migrateSchema10To11InTransaction(db: DatabaseSync): SchemaMigrationReport {
   const report: SchemaMigrationReport = {
     from_version: SCHEMA10_VERSION,
@@ -1541,41 +1475,6 @@ function migrateSchema10To11InTransaction(db: DatabaseSync): SchemaMigrationRepo
     });
   }
   return report;
-}
-
-export function migrateSchema10To11(db: DatabaseSync): SchemaMigrationReport {
-  registerSchemaFunctions(db);
-  const version = Number(
-    (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version
-  );
-  if (version !== SCHEMA10_VERSION) {
-    const report: SchemaMigrationReport = {
-      from_version: SCHEMA10_VERSION,
-      to_version: SCHEMA11_VERSION,
-      category_count: 0,
-      rule_count: 0,
-      preserved_row_counts: {},
-      issues: [{
-        code: "legacy_schema_invalid",
-        message: `只支持从 schema ${SCHEMA10_VERSION} 迁移到 schema ${SCHEMA11_VERSION}，当前版本为 ${version}`,
-        rule_ids: []
-      }]
-    };
-    throw new SchemaMigrationError(report);
-  }
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const report = migrateSchema10To11InTransaction(db);
-    db.exec("COMMIT");
-    return report;
-  } catch (error) {
-    try {
-      db.exec("ROLLBACK");
-    } catch {
-      // Keep the original migration error authoritative.
-    }
-    throw error;
-  }
 }
 
 function combineMigrationReports(

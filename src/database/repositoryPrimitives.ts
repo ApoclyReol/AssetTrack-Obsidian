@@ -16,10 +16,6 @@ export type Row = Record<string, unknown>;
 
 const ASSET_STATUSES = new Set(["在用", "闲置", "已出售", "已报废"]);
 
-export function ruleIndexKey(type: string, value: string): string {
-  return `${type}\u0000${value}`;
-}
-
 export class RevisionConflictError extends AssetTrackError {
   constructor(expected: number, actual: number) {
     super({

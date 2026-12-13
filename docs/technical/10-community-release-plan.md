@@ -35,10 +35,9 @@ v2.2.0 新增同窗批量预览、多标签添加／移除、草稿撤回和分�
 - 运行时探测 Node ≥22.16、`DatabaseSync` 和 `sqlite.backup`；旧桌面安装器只显示
   升级提示，不修改数据。
 - `versions.json` 声明当前版本最低兼容 Obsidian 版本。
-- 当前使用 schema 13 / 备份格式 12；进入插件后只读检测，确认后先备份，再将 schema 12 一次升级到 13。
-  schema 9/10/11 通过既有迁移链升级，默认保留旧属性，设置页可选择清除；失败恢复保护备份，迁移在同一事务中提交。
-- 显示设置、AI 地址/模型/超时保存在插件 `data.json`，API Key 使用 SecretStorage；分类描述、通用规则、代付规则类型、流水来源、
-  分类属性、流水标签、理财流水账户、金额规则和操作日志进入 schema 13 备份，规则工作台的历史统计只读取已保存月份。
+- 当前目标 3.0.0，使用 schema 19 / 备份格式 14；从 2.3.5 升级必须先确认保护快照。规则条件转换、旧分类字段清理及回退办法见[升级说明](../product/upgrade-3.md)。
+- `data.json` 只保存目录与界面配置，不保存财务事实、旧字段映射或 AI 秘钥。3.0.0 不提供 AI 分类，不访问第三方分类端点。
+
 - 设置页使用 Obsidian 1.13 `getSettingDefinitions()`；数据目录选择只保留页面草稿，
   成功创建、载入或迁移后才保存路径。插件代码不枚举 Vault 全部文件。
 - 生产 `main.js` 打包 React、Recharts 和 SheetJS。根目录
@@ -49,16 +48,10 @@ v2.2.0 新增同窗批量预览、多标签添加／移除、草稿撤回和分�
 
 1. 持续补充 Linux 最新 Obsidian 安装器真实 smoke，并记录 Obsidian、安装器和操作
    系统版本。
-2. 在复制 Vault 持续回归 schema 13 备份恢复、旧 schema 11/12 完整备份恢复、schema 9→10→11→12→13 迁移、数据库切换、锁释放、多 ItemView、
-   弹窗焦点和大文件门禁。
-3. 在正式产物上采集插件加载耗时和大数据量分析性能，优先处理可复现退化。
-4. 保持 Ubuntu、macOS 和 Windows CI 的
-   `npm ci → typecheck → lint → test → build → notices:update → release:check → bundle smoke` 全部通过。
-5. 每次发布继续只上传标准三文件，并为每个文件生成 artifact attestation。
-6. v1.9.0 的真实 Obsidian 验收已完成并通过（项目维护者确认，本次补记）；后续继续记录复制
-   Vault 升级、中文/英文界面、商品-分类冲突与回溯事务、商品统一、部分覆盖、批量操作日志、
-   AI SecretStorage、月流水借款区块、关闭草稿恢复和分类删除弹窗；不能把这些真实 Obsidian
-   smoke 结果冒充为自动测试结果。
+2. 持续回归 3.0.0 完整备份恢复、2.3.5 升级、目录切换、锁释放、多 ItemView、弹窗焦点、导入查重和大文件门禁。
+3. 在实际构建产物采集加载耗时与大数据分析性能，优先处理可复现退化。
+4. 保持 Ubuntu、macOS 和 Windows CI 的依赖安装、类型检查、lint、测试、构建、发布校验和 bundle smoke 全部通过。
+5. 每次发布只上传标准三文件，为每个文件生成 artifact attestation。历史版本的已验收条目保留在各自日志，不替代 3.0.0 验收。
 
 真实 smoke 状态只允许记录为 `通过（日期/版本/测试人）`、`通过（维护者确认；本次补记）`、
 `失败（issue）` 或 `未测试`。界面场景编号、固定点击顺序和失败交接格式见
@@ -75,17 +68,16 @@ v2.2.0 新增同窗批量预览、多标签添加／移除、草稿撤回和分�
 
 - **前端边界整理：** 已先抽出 `AssetTrackEditorToolbar.tsx`，当前大型编辑器继续按 feature
   拆分；根组件保留导航、月份、数据订阅和未保存保护，月度 reducer 继续是草稿唯一所有者。
-- **导入性能：** 在保持单文件 20 MiB 门禁、映射和预览契约不变的前提下，把
-  CSV/XLSX/XLS 解析移入 Worker。当前版本只消除了 Base64 副本。
+- **导入性能：** 保留单文件 20 MiB 门禁。Excel 解析器已经按需加载；是否需要 Worker 先测量大文件导入。
 - **错误与国际化：** 用稳定消息键和结构化错误码替代中文全文/正则翻译，业务层
   日志与用户文案分离，为第三种语言保留扩展边界。
 - 大数据量分析的分片、缓存和真实 Vault 性能采样；
 - 自动化 Electron/Obsidian 三平台 smoke；
 - 在不改变 SQLite 事实层前提下扩展支付平台导入模板；
-- 继续采集 Recharts 3 的图表回归，并评估 SheetJS 延迟加载机会；
+- 继续采集 Recharts 3 的图表回归，并跟踪 SheetJS 按需加载后的体积及耗时；
 - 移动端仅作为独立长期研究，不纳入当前桌面版承诺。
 
-## 已合入待发布 v1.9.1 的维护
+## v1.9.1 自动化维护的历史记录
 
 - **CI 与发布运行时：** `.github/workflows/ci.yml` 和
   `.github/workflows/release.yml` 已将 `actions/checkout`、`actions/setup-node` 升级到

@@ -76,7 +76,7 @@ export function TransactionLedger({ rows, categories, tags, tab, onTabChange, dr
   const unclassified = active.filter(pending).length;
   const filtering = unclassified > 0 && onlyUnclassified === tab;
   const visible = filtering ? active.filter(pending) : active;
-  const groups = sortRows(groupTransactions(visible, "product", undefined, [], true), summarySort, (group, field) =>
+  const groups = sortRows(groupTransactions(visible), summarySort, (group, field) =>
     field === "category" ? group.categories[0] ?? "" : group[field as "type" | "label" | "count" | "amount"]
   ).map(({ row }) => row);
   const tagNames = new Map(tags.map(item => [item.tag_key, item.name]));

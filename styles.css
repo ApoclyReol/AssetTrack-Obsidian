@@ -3026,18 +3026,6 @@
   background: transparent;
 }
 
-.asset-track-virtual-table {
-  --asset-track-virtual-row-height: 50px;
-
-  max-height: 58vh;
-  min-width: 0;
-  margin-bottom: 12px;
-  overflow-x: auto;
-  overflow-y: auto;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-}
-
 .asset-track-grid {
   display: grid;
   grid-template-columns:
@@ -3204,53 +3192,21 @@
   font-size: var(--font-ui-smaller);
 }
 
-.asset-track-taxonomy-selection-list {
-  display: grid;
-  gap: 12px;
-  max-height: 55vh;
-  overflow-y: auto;
-}
-
-.asset-track-taxonomy-selection-list fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-}
-
-.asset-track-taxonomy-selection-list label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.asset-track-taxonomy-selection-empty {
-  margin: 0;
-  color: var(--text-muted);
-}
-
 .asset-track-analysis-transactions-modal .modal-content {
   max-height: 70vh;
   overflow-y: auto;
 }
 
-.asset-track-taxonomy-selection-modal,
 .asset-track-taxonomy-editor-modal,
 .asset-track-category-editor-modal {
   width: min(720px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);
 }
 
-.asset-track-taxonomy-selection-modal .modal-content,
 .asset-track-taxonomy-editor-modal .modal-content,
 .asset-track-category-editor-modal .modal-content {
   padding: 16px;
   overflow-x: hidden;
-}
-
-.asset-track-taxonomy-selection-list {
-  padding: 5px;
 }
 
 .asset-track-taxonomy-editor-modal label,
@@ -3271,52 +3227,6 @@
 .asset-track-rule-conflicts ul { margin: 6px 0 0; padding-left: 20px; }
 .asset-track-rule-conflicts li + li { margin-top: 5px; }
 .asset-track-rules-table .asset-track-rule-conflict-row td { background: rgba(var(--color-red-rgb), 0.07); }
-.asset-track-rewrite-trigger { display: grid; gap: 3px; width: 100%; height: auto; padding: 5px 8px; white-space: normal; }
-.asset-track-rewrite-trigger small { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.asset-track-rewrite-fields { display: grid; gap: 12px; }
-.asset-track-rewrite-fields > p { margin: 0; }
-
-.asset-track-merge-modal { width: min(860px, 94vw); max-width: 94vw; }
-.asset-track-merge-content { display: grid; gap: 16px; }
-.asset-track-merge-content .asset-track-editor-modal-section,
-.asset-track-merge-content .asset-track-rule-create-actions { margin: 0; }
-.asset-track-merge-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.asset-track-merge-summary > div { display: grid; gap: 4px; padding: 12px; background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
-.asset-track-merge-summary strong { color: var(--text-normal); font-size: 1.35em; font-variant-numeric: tabular-nums; }
-.asset-track-merge-summary span,
-.asset-track-merge-options p,
-.asset-track-merge-options small { color: var(--text-muted); font-size: var(--font-ui-small); }
-.asset-track-merge-options legend { padding: 0 6px; font-weight: var(--font-semibold); }
-.asset-track-merge-options p { margin: 8px 0 0; line-height: 1.5; }
-.asset-track-merge-tag-option { display: flex; align-items: center; gap: 8px; font-weight: var(--font-medium); }
-.asset-track-merge-tag-option input { flex: 0 0 auto; width: 18px; height: 18px; }
-.asset-track-merge-tag-option input[type="checkbox"] { accent-color: var(--interactive-accent); }
-.asset-track-merge-results { display: grid; gap: 12px; }
-.asset-track-merge-result > header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
-.asset-track-merge-result > header span { color: var(--text-muted); font-size: var(--font-ui-small); }
-.asset-track-merge-result > p { margin: 6px 0 12px; }
-.asset-track-merge-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; margin: 0 0 12px; }
-.asset-track-merge-fields > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px; }
-.asset-track-merge-fields dt { color: var(--text-muted); font-size: var(--font-ui-small); }
-.asset-track-merge-fields dd { margin: 0; overflow-wrap: anywhere; }
-.asset-track-merge-fields .asset-track-merge-tags { grid-column: 1 / -1; }
-.asset-track-merge-amount { font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
-.asset-track-merge-notice,
-.asset-track-merge-empty { margin: 0; padding: 10px 12px; background: var(--background-secondary); border-radius: var(--radius-s); color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; }
-.asset-track-merge-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  display: grid;
-  gap: 12px;
-  padding-top: 12px;
-  background: var(--background-primary);
-}
-.asset-track-merge-content .asset-track-rule-create-actions { justify-content: flex-end; padding: 0; border: 0; }
-@media (max-width: 600px) {
-  .asset-track-merge-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .asset-track-merge-fields { grid-template-columns: minmax(0, 1fr); }
-}
 
 .asset-track-taxonomy-editor-modal input:not([type="color"]),
 .asset-track-taxonomy-editor-modal select,
@@ -3426,7 +3336,6 @@
   margin-bottom: 0;
 }
 
-.asset-track-virtual-table,
 .asset-track-summary-table,
 .asset-track-summary-detail-table {
   font-size: var(--font-ui-small);
@@ -3469,83 +3378,6 @@
   z-index: 2;
   top: 0;
   background: var(--background-secondary);
-}
-
-.asset-track-virtual-body {
-  overflow: visible;
-}
-
-.asset-track-virtual-spacer {
-  min-height: 0;
-  pointer-events: none;
-}
-
-.asset-track-virtual-spacer.is-1 {
-  height: calc(var(--asset-track-virtual-row-height) * 1);
-}
-
-.asset-track-virtual-spacer.is-2 {
-  height: calc(var(--asset-track-virtual-row-height) * 2);
-}
-
-.asset-track-virtual-spacer.is-4 {
-  height: calc(var(--asset-track-virtual-row-height) * 4);
-}
-
-.asset-track-virtual-spacer.is-8 {
-  height: calc(var(--asset-track-virtual-row-height) * 8);
-}
-
-.asset-track-virtual-spacer.is-16 {
-  height: calc(var(--asset-track-virtual-row-height) * 16);
-}
-
-.asset-track-virtual-spacer.is-32 {
-  height: calc(var(--asset-track-virtual-row-height) * 32);
-}
-
-.asset-track-virtual-spacer.is-64 {
-  height: calc(var(--asset-track-virtual-row-height) * 64);
-}
-
-.asset-track-virtual-spacer.is-128 {
-  height: calc(var(--asset-track-virtual-row-height) * 128);
-}
-
-.asset-track-virtual-spacer.is-256 {
-  height: calc(var(--asset-track-virtual-row-height) * 256);
-}
-
-.asset-track-virtual-spacer.is-512 {
-  height: calc(var(--asset-track-virtual-row-height) * 512);
-}
-
-.asset-track-virtual-spacer.is-1024 {
-  height: calc(var(--asset-track-virtual-row-height) * 1024);
-}
-
-.asset-track-virtual-spacer.is-2048 {
-  height: calc(var(--asset-track-virtual-row-height) * 2048);
-}
-
-.asset-track-virtual-spacer.is-4096 {
-  height: calc(var(--asset-track-virtual-row-height) * 4096);
-}
-
-.asset-track-virtual-spacer.is-8192 {
-  height: calc(var(--asset-track-virtual-row-height) * 8192);
-}
-
-.asset-track-virtual-spacer.is-16384 {
-  height: calc(var(--asset-track-virtual-row-height) * 16384);
-}
-
-.asset-track-virtual-spacer.is-32768 {
-  height: calc(var(--asset-track-virtual-row-height) * 32768);
-}
-
-.asset-track-virtual-spacer.is-65536 {
-  height: calc(var(--asset-track-virtual-row-height) * 65536);
 }
 
 .asset-track-row-number {
@@ -3630,28 +3462,6 @@
 .asset-track-delete-confirm label {
   display: grid;
   gap: 5px;
-}
-
-.asset-track-issues {
-  margin-bottom: 14px;
-  padding: 12px 16px;
-  color: var(--color-red);
-  border: 1px solid rgba(var(--color-red-rgb), 0.25);
-  border-radius: var(--radius-s);
-  background: rgba(var(--color-red-rgb), 0.08);
-}
-
-.asset-track-issues-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.asset-track-issues-omitted {
-  display: block;
-  margin-top: 8px;
-  color: var(--text-muted);
 }
 
 .asset-track-settings-status {
@@ -3935,33 +3745,6 @@
   color: var(--asset-track-outflow);
 }
 
-.asset-track-analysis-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.asset-track-analysis-grid.is-three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.asset-track-analysis-grid.asset-track-anomaly-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.asset-track-analysis-panel {
-  min-width: 0;
-  margin-bottom: 16px;
-  padding: 16px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-}
-
-.asset-track-analysis-panel h3 {
-  margin: 0 0 14px;
-}
-
 .asset-track-analysis-list {
   display: grid;
   gap: 10px;
@@ -4074,10 +3857,7 @@
 }
 
 @media (max-width: 1000px) {
-  .asset-track-analysis-cards,
-  .asset-track-analysis-grid,
-  .asset-track-analysis-grid.is-three,
-  .asset-track-analysis-grid.asset-track-anomaly-grid {
+  .asset-track-analysis-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -4128,16 +3908,10 @@
   }
 
   .asset-track-analysis-cards,
-  .asset-track-analysis-grid,
-  .asset-track-analysis-grid.is-three,
-  .asset-track-mapping-grid,
-  .asset-track-investment-row,
-  .asset-track-month-metrics,
-  .asset-track-investment-tables {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .asset-track-analysis-grid.asset-track-anomaly-grid {
+.asset-track-mapping-grid,
+.asset-track-investment-row,
+.asset-track-month-metrics,
+.asset-track-investment-tables {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -5236,30 +5010,6 @@
 }
 
 /* Actual merge confirmation uses the shared native modal surface. */
-.asset-track-merge-modal section + section {
-  margin-top: var(--size-4-4);
-  padding-top: var(--size-4-3);
-  border-top: 1px solid var(--background-modifier-border);
-}
-
-.asset-track-merge-modal .asset-track-table-scroll {
-  max-height: 40vh;
-  overflow: auto;
-}
-
-.asset-track-merge-modal table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-ui-small);
-}
-
-.asset-track-merge-modal th,
-.asset-track-merge-modal td {
-  padding: var(--size-2-2);
-  text-align: left;
-  overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--background-modifier-border);
-}
 
 .asset-track-amount-field,
 .asset-track-amount-condition {
@@ -5309,14 +5059,6 @@
 .asset-track-hover-hint-content p { margin: 6px 0; }
 .asset-track-hover-hint-content ul { margin: 6px 0; padding-left: 18px; }
 .asset-track-inline-question { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; font-size: 10px; border-radius: 50%; border: 1px solid var(--text-faint); color: var(--text-muted); cursor: help; }
-.asset-track-hint-button { width: 100%; }
-.asset-track-hint-button > button { width: 100%; }
-.asset-track-hint-button.has-hint > button { padding-right: 20px; }
-.asset-track-button-question { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); border: 1px solid var(--text-faint); border-radius: 50%; width: 12px; height: 12px; display: inline-flex; justify-content: center; align-items: center; font-size: 9px; line-height: 1; cursor: help; color: var(--text-muted); }
-.asset-track-merge-content .asset-track-merge-results { display: block; margin: 18px 0; }
-.asset-track-merge-content .asset-track-merge-results table { table-layout: fixed; width: 100%; }
-.asset-track-merge-content .asset-track-merge-results th,
-.asset-track-merge-content .asset-track-merge-results td { white-space: normal; overflow-wrap: anywhere; padding: 10px 7px; }
 .asset-track-scope-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; }
 .asset-track-scope-summary > span { font-size: var(--font-ui-small); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: 6px 10px; background: var(--background-secondary); }
 .asset-track-danger-note { padding: 10px 12px; border-radius: var(--radius-m); color: var(--text-error); background: var(--background-modifier-error); font-size: var(--font-ui-small); }
@@ -5366,16 +5108,13 @@
 .asset-track-rule-create-columns > section { min-width: 0; padding: var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
 .asset-track-rule-create-columns h3 { display: flex; align-items: center; gap: var(--size-4-2); min-height: 26px; margin: 0 0 var(--size-4-4); }
 .asset-track-rule-create-columns label { display: grid; gap: var(--size-4-2); margin: var(--size-4-3) 0; }
-.asset-track-rule-create-columns .asset-track-rewrite-fields { display: block; }
 .asset-track-rule-create-columns details { margin: var(--size-4-4) 0; }
 .asset-track-rule-create-columns summary { cursor: pointer; color: var(--text-muted); }
 .asset-track-rule-result-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--size-4-3); }
 .asset-track-rule-result-fields dt { color: var(--text-muted); }
 .asset-track-rule-result-fields dd { margin: 0; overflow-wrap: anywhere; }
 .asset-track-help-icon, .asset-track-inline-question { display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border: 1px solid var(--text-faint); border-radius: 50%; font-size: var(--font-smallest); line-height: 1; cursor: help; }
-.asset-track-native-modal.asset-track-merge-modal,
 .asset-track-native-modal.asset-track-month-create-modal { width: min(440px, 92vw); }
-.asset-track-merge-tag-option { display: flex; align-items: center; gap: var(--size-4-2); margin: var(--size-4-3) 0; }
 .asset-track-design-tabs { display: flex; flex-wrap: wrap; gap: var(--size-4-2); margin-bottom: var(--size-4-4); }
 .asset-track-design-tabs .is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
 .asset-track-action-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); padding-inline-end: var(--size-4-3); border-inline-end: 1px solid var(--background-modifier-border); }
@@ -5384,7 +5123,6 @@
 .asset-track-dimension-grid .asset-track-analysis-list > div { align-items: start; gap: var(--size-4-3); }
 .asset-track-dimension-grid .asset-track-analysis-list > div > span { min-width: 0; overflow-wrap: anywhere; font-size: clamp(12px, 1.1vw, 15px); }
 .asset-track-dimension-grid .asset-track-analysis-list strong { flex-shrink: 0; }
-.asset-track-button-question { box-sizing: border-box; display: grid; place-items: center; padding: 0; line-height: 1; }
 :is(.asset-track-app, .asset-track-native-modal) input[type="checkbox"] {
   appearance: none; -webkit-appearance: none; box-sizing: border-box;
   width: 16px; height: 16px; min-width: 16px; min-height: 16px;
@@ -6200,8 +5938,6 @@
   margin-block-start: 0;
 }
 
-.asset-track-settings .asset-track-settings-backup-inline { display: block; padding-inline: 0; }
-
 /* Ledger reports use their own reading flow within the analysis pane. */
 .asset-track-report-tabs { display: flex; gap: var(--size-4-2); }
 .asset-track-report-tabs .is-active {
@@ -6558,14 +6294,16 @@
 .asset-track-analysis-detail-metric > strong { font-size: var(--font-ui-medium); overflow-wrap: anywhere; }
 .asset-track-analysis-detail-note { margin: 0; }
 
-.asset-track-analysis-detail-list {
+.asset-track-analysis-detail-list,
+.asset-track-report-detail-list {
+  min-width: 0;
   max-height: 54vh;
   overflow: auto;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
 }
 
-.asset-track-analysis-detail-list table {
+.asset-track-drilldown-table {
   border-collapse: collapse;
   table-layout: fixed;
   width: 100%;
@@ -6573,25 +6311,41 @@
   font-size: var(--font-ui-small);
 }
 
-.asset-track-analysis-detail-list :is(th, td) {
+.asset-track-drilldown-table :is(th, td) {
   padding: var(--size-4-2) var(--size-4-3);
   text-align: start;
+  vertical-align: middle;
   overflow-wrap: anywhere;
   border-bottom: 1px solid var(--background-modifier-border);
 }
 
-.asset-track-analysis-detail-list thead {
+.asset-track-drilldown-table :is(th, td):is([data-column="date"], [data-column="type"], [data-column="project"], [data-column="category"]) {
+  text-align: center;
+}
+
+.asset-track-drilldown-table :is(th, td)[data-column="amount"] {
+  text-align: end;
+}
+
+.asset-track-drilldown-table td:is([data-column="date"], [data-column="amount"]) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.asset-track-drilldown-table thead {
   position: sticky;
   top: 0;
   z-index: 1;
   background: var(--background-secondary);
 }
-.asset-track-analysis-detail-list thead th:first-child { width: 23%; }
-.asset-track-analysis-detail-list thead th:nth-child(2) { width: 26%; }
-.asset-track-analysis-detail-list thead th { text-align: center; }
-.asset-track-analysis-detail-list td:last-child { text-align: end; font-variant-numeric: tabular-nums; }
-.asset-track-analysis-detail-list tbody > tr:last-child > td { border-bottom: 0; }
-.asset-track-analysis-detail-list tr[hidden] { display: none; }
+
+.asset-track-drilldown-table tbody:last-child > tr:last-child > td { border-bottom: 0; }
+.asset-track-drilldown-table tr[hidden] { display: none; }
+
+.asset-track-analysis-detail-list > .asset-track-drilldown-table { min-width: 28rem; }
+.asset-track-analysis-detail-list th[data-column="date"] { width: 19%; }
+.asset-track-analysis-detail-list th[data-column="item"] { width: 26%; }
+.asset-track-analysis-detail-list th[data-column="amount"] { width: 18%; }
 
 .asset-track-analysis-detail-list .asset-track-analysis-detail-group td {
   background: var(--background-secondary);
@@ -6625,13 +6379,6 @@
 .asset-track-analysis-detail-group button > small,
 .asset-track-analysis-detail-chevron { color: var(--text-muted); }
 .asset-track-analysis-detail-group button[aria-expanded="true"] .asset-track-analysis-detail-chevron { transform: rotate(90deg); }
-
-@media (max-width: 600px) {
-  .asset-track-analysis-detail-metric,
-  .asset-track-analysis-detail-list :is(th, td) { padding-inline: var(--size-4-2); }
-  .asset-track-analysis-detail-list thead th:first-child { width: 23%; }
-  .asset-track-analysis-detail-list thead th:nth-child(2) { width: 24%; }
-}
 
 /* Shared annual and monthly ledger report: hero, calendar, then item tables. */
 .asset-track-report {
@@ -6858,43 +6605,11 @@
 .asset-track-report-detail-metric > strong { font-size: var(--font-ui-medium); overflow-wrap: anywhere; }
 .asset-track-report-detail-note { margin: 0; }
 
-.asset-track-report-detail-list {
-  min-width: 0;
-  max-height: 54vh;
-  overflow: auto;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-}
-
-.asset-track-report-detail-list table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  margin: 0;
-  font-size: var(--font-ui-small);
-}
-
-.asset-track-report-detail-list :is(th, td) {
-  text-align: start;
-  padding: var(--size-4-2) var(--size-4-3);
-  overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--background-modifier-border);
-}
-
-.asset-track-report-detail-list thead {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--background-secondary);
-}
-
-.asset-track-report-detail-list th.asset-track-report-detail-col-date { width: 17%; }
-.asset-track-report-detail-list th.asset-track-report-detail-col-item { width: 21%; }
-.asset-track-report-detail-list th.asset-track-report-detail-col-amount { width: 17%; }
-.asset-track-report-detail-list thead th { text-align: center; }
-.asset-track-report-detail-list td.asset-track-report-detail-col-amount { text-align: end; font-variant-numeric: tabular-nums; }
-.asset-track-report-detail-list tr[hidden] { display: none; }
-.asset-track-report-detail-list tbody:last-child > tr:last-child > td { border-bottom: 0; }
+.asset-track-report-detail-list { container: asset-track-report-detail / inline-size; }
+.asset-track-report-detail-list th[data-column="date"] { width: 17%; }
+.asset-track-report-detail-list th[data-column="type"] { width: 8%; }
+.asset-track-report-detail-list th[data-column="item"] { width: 21%; }
+.asset-track-report-detail-list th[data-column="amount"] { width: 17%; }
 
 .asset-track-report-detail-list .asset-track-report-detail-group th {
   background: var(--background-secondary);
@@ -6925,22 +6640,20 @@
 
 @media (max-width: 620px) {
   .asset-track-report-detail-metric,
-  .asset-track-report-detail-list :is(th, td) { padding-inline: var(--size-4-2); }
-  .asset-track-report-detail-list th.asset-track-report-detail-col-date { width: 25%; }
-  .asset-track-report-detail-list th.asset-track-report-detail-col-item { width: 49%; }
-  .asset-track-report-detail-list th.asset-track-report-detail-col-amount { width: 26%; }
-  .asset-track-report-detail-list .asset-track-report-detail-col-meta { display: none; }
+  .asset-track-analysis-detail-metric { padding-inline: var(--size-4-2); }
+}
+
+@container asset-track-report-detail (max-width: 35rem) {
+  .asset-track-report-detail-list .asset-track-drilldown-table :is(th, td) { padding-inline: var(--size-4-2); }
+  .asset-track-report-detail-list th[data-column="date"] { width: 29%; }
+  .asset-track-report-detail-list th[data-column="item"] { width: 44%; }
+  .asset-track-report-detail-list th[data-column="amount"] { width: 27%; }
+  .asset-track-report-detail-list [data-column]:not([data-column="date"], [data-column="item"], [data-column="amount"]) { display: none; }
   .asset-track-report-detail-compact-meta { display: block; margin-block-start: var(--size-4-1); }
 }
 
 @media (max-width: 430px) {
   .asset-track-report-detail-overview { grid-template-columns: 1.45fr .65fr 1fr; }
   .asset-track-report-detail-metric > strong { font-size: var(--font-ui-small); }
-  .asset-track-report-detail-list th.asset-track-report-detail-col-date { width: 29%; }
-  .asset-track-report-detail-list th.asset-track-report-detail-col-item { width: 45%; }
-  .asset-track-report-detail-list td.asset-track-report-detail-col-date {
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-    font-size: var(--font-ui-smaller);
-  }
+  .asset-track-report-detail-list td[data-column="date"] { font-size: var(--font-ui-smaller); }
 }

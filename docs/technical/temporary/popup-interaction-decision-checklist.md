@@ -152,7 +152,7 @@
 
 金额／重写窗口的误关闭归入 **G-01**；原有三个重写设置与金额优先级不变。
 
-源码入口：[金额条件](../../../src/ui/RuleAmountEditor.tsx)、[重写设置](../../../src/ui/RuleRewriteEditor.tsx)、[冲突列表](../../../src/ui/rules/MatchingRulesTable.tsx)、[删除规则与直接保存](../../../src/ui/RulesEditor.tsx)。
+源码入口：[金额条件](../../../src/ui/RuleAmountConditionInput.tsx)、[项目名设置](../../../src/ui/RuleCreationModal.tsx)、[冲突列表](../../../src/ui/rules/MatchingRulesTable.tsx)、[删除规则与直接保存](../../../src/ui/RulesEditor.tsx)。
 
 ## 6. 配置 → 分类定义／分类属性与标签
 
@@ -163,7 +163,7 @@
 
 保留项：移除有引用定义时必须处理关联；不会通过单纯隐藏按钮绕过清理／转移要求。分类编辑空白区域已在当前版本修复，不重新列为待修缺陷。
 
-源码入口：[分类编辑](../../../src/ui/CategoryEditorModal.ts)、[属性／标签编辑移除](../../../src/ui/TaxonomyEditorModal.ts)、[选择窗口](../../../src/ui/TaxonomySelectionModal.ts)。
+源码入口：[分类编辑](../../../src/ui/CategoryEditorModal.ts)、[属性／标签编辑移除](../../../src/ui/TaxonomyEditorModal.ts)、[单笔流水的标签选择](../../../src/ui/month/TransactionRecordForm.tsx)。
 
 ## 7. 配置 → 数据健康／商品总览
 

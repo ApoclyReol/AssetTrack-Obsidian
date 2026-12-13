@@ -797,7 +797,7 @@ export class AssetTrackRepository {
             .forEach((option) => changedAttributeKeys.add(option.attribute_key));
         }
       });
-      currentGroups.forEach((group, key) => {
+      currentGroups.forEach((_group, key) => {
         if (!submittedGroupKeys.has(key)) {
           current.options
             .filter((option) => option.group_key === key)
@@ -815,7 +815,7 @@ export class AssetTrackRepository {
           if (before) changedAttributeKeys.add(before.attribute_key);
         }
       });
-      currentOptions.forEach((option, key) => {
+      currentOptions.forEach((_option, key) => {
         if (!submittedOptionKeys.has(key)) changedAttributeKeys.add(key);
       });
       const changedTagKeys = new Set<string>();

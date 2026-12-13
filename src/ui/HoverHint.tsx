@@ -42,12 +42,3 @@ export function HoverHint({ children, content, className = "" }: {
       className="asset-track-hover-hint-content" role="tooltip">{content}</span>, host.current.ownerDocument.body)}
   </span>;
 }
-
-export function HintButton({ reason, children, ...props }: {
-  reason?: string; children: ReactNode;
-} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <HoverHint content={reason} className={`asset-track-hint-button${reason ? " has-hint" : ""}`}>
-    <button {...props}>{children}</button>
-    {reason && <span className="asset-track-button-question" aria-label={reason}>?</span>}
-  </HoverHint>;
-}

@@ -7,6 +7,7 @@ import type { TransactionAnalysisDrilldown } from "../../src/types/analysis";
 import type { Transaction } from "../../src/types/transactions";
 import { SpendingAnalysis } from "../../src/ui/AnalysisDimensions";
 import { AnalysisTransactionsModal } from "../../src/ui/AnalysisTransactionsModal";
+import { LedgerReportDetailModal } from "../../src/ui/LedgerReportDetailModal";
 
 afterEach(cleanup);
 
@@ -83,7 +84,7 @@ it("shows annual and monthly details with the same layout, signs and keyboard-op
         .map(node => node.textContent);
       expect(metrics).toEqual(mode === "annual"
         ? ["¥100.0", "3 笔", "2026-01 → 2026-03 · 2 个有数据月"] : ["¥140.0", "2 笔", "2026-01"]);
-      expect(contentEl.querySelectorAll("thead th[scope=col]")).toHaveLength(5);
+      expect(detailColumns(contentEl)).toEqual(["date", "item", "counterparty", "category", "amount"]);
       expect(contentEl.textContent).toContain("代付回款按负数计入净支出。");
       if (mode === "annual") {
         const group = contentEl.querySelector<HTMLButtonElement>(".asset-track-analysis-detail-group button")!;
@@ -96,5 +97,39 @@ it("shows annual and monthly details with the same layout, signs and keyboard-op
       }
       modal.onClose();
     }
+  } finally { restore(); }
+});
+
+function detailColumns(content: HTMLElement): Array<string | undefined> {
+  const table = content.querySelector<HTMLTableElement>("table.asset-track-drilldown-table")!;
+  const keys = Array.from(table.querySelectorAll<HTMLElement>("thead th[scope=col]")).map(cell => cell.dataset.column);
+  for (const row of Array.from(table.querySelectorAll("tbody tr"))) {
+    const cells = Array.from(row.querySelectorAll<HTMLElement>("td[data-column]"));
+    if (cells.length) expect(cells.map(cell => cell.dataset.column)).toEqual(keys);
+  }
+  return keys;
+}
+
+it("keeps report headings and rows on the same semantic columns, including collapsed groups", () => {
+  const restore = nativeElements();
+  try {
+    const purchase: Transaction = { type: "支出", category: "餐饮", product: "午餐", counterparty: "食堂",
+      unified_product_name: "工作餐", transaction_date: "2026-01-10", amount: 120.25 };
+    const repayment: Transaction = { ...purchase, type: "代付", amount: 40, transaction_date: "2026-02-11" };
+    const modal = new LedgerReportDetailModal({} as App, "报告逐笔", [purchase, repayment], "net", "2026");
+    const modalEl = document.createRange().createContextualFragment("<div></div>").firstElementChild as HTMLDivElement;
+    const contentEl = modalEl.createDiv();
+    Object.assign(modal, { modalEl, contentEl });
+    modal.onOpen();
+    expect(detailColumns(contentEl)).toEqual(["date", "type", "item", "counterparty", "project", "category", "amount"]);
+    expect(Array.from(contentEl.querySelectorAll("td[data-column=amount]")).map(cell => cell.textContent))
+      .toEqual(["¥120.25", "-¥40.00"]);
+    expect(contentEl.querySelector("td[data-column=item] small")?.textContent).toContain("项目：工作餐");
+    const group = contentEl.querySelector<HTMLButtonElement>("tbody button")!;
+    expect(group.closest("th")?.colSpan).toBe(7);
+    fireEvent.click(group);
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    expect(contentEl.querySelectorAll("tbody tr[hidden]")).toHaveLength(1);
+    modal.onClose();
   } finally { restore(); }
 });

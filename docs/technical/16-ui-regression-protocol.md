@@ -91,7 +91,7 @@ shasum -a 256 build/main.js build/styles.css build/manifest.json
 
 | 改动范围 | 必测场景 | 需要额外关注 |
 | --- | --- | --- |
-| `src/ui/month/TransactionLedger.tsx`、`src/ui/TaxonomySelectionModal.ts`、`LedgerRecordModal.tsx` | `UI-TXN-01`～`UI-TXN-05` | 真实已有标签、单笔编辑、取消、保存和重载 |
+| `src/ui/month/TransactionLedger.tsx`、`src/ui/month/TransactionRecordForm.tsx`、`LedgerRecordModal.tsx` | `UI-TXN-01`～`UI-TXN-05` | 真实已有标签、单笔编辑、取消、保存和重载 |
 | `src/ui/configuration/`、`RulesEditor.tsx`、`TaxonomyPanel.tsx`、分类/规则表格 | `UI-CONFIG-01`～`UI-CONFIG-07` | 独立保存、移除确认、历史迁移 Tab、表格操作列 |
 | `styles.css`、表格原语、列宽或响应式规则 | `UI-LAYOUT-01`～`UI-LAYOUT-04` | 浅色/深色主题、窄窗口、长文本、多按钮行 |
 | `StatementImportModal.tsx`、标准账单 domain/service | `UI-IMPORT-01`～`UI-IMPORT-03` | 导入说明、兼容列名、文件取消和草稿/数据库边界 |
@@ -172,7 +172,7 @@ shasum -a 256 build/main.js build/styles.css build/manifest.json
 | `UI-MONTH-03` | 在有质检错误的月份点击保存 | 前端不调用保存；错误字段可定位；修复错误后才能继续保存 |
 | `UI-ANALYSIS-01` | 分析 → 月度；切换月份、分类/属性/标签视角 | 指标、空状态、标签重叠说明和金额口径正确；标签金额不被误加总为总支出 |
 | `UI-ANALYSIS-02` | 分析 → 年度；查看趋势、周期消费和异常变化 | 年度窗口和月份范围稳定；没有数据时说明原因，不伪造 0 或上一期数据 |
-| `UI-ANALYSIS-03` | 从分析页点击相关流水/差额说明 → 关闭弹窗 | 弹窗只读、加载正确行；返回后分析上下文保持；不产生草稿修改 |
+| `UI-ANALYSIS-03` | 从分析页点击相关流水/差额说明 → 关闭弹窗 | 弹窗只读、加载正确行；两类逐笔表按列核对表头与数据，日期、收支、项目与分类居中，金额和分组小计右对齐；窄窗不丢字段，关闭后保留分析上下文 |
 | `UI-ANALYSIS-04` | 以窄窗口、深色主题打开月度和年度分析 | 图表、指标卡、表格和说明不重叠；关键数值和异常颜色仍可读 |
 
 ### 3.7 可访问性、国际化和布局
@@ -232,7 +232,7 @@ fixture：empty / basic-month / taxonomy / history-conflict / migration-copy / i
 - 测试记录包含环境和脱敏证据；
 - 没有把未测试的迁移、保存、回滚或跨平台结果写成通过。
 
-## 5. 当前 v2.0.0 接手基线
+## 5. 历史 v2.0.0 接手基线
 
 本次维护对话已现场复测以下两个场景：
 
@@ -253,7 +253,9 @@ fixture：empty / basic-month / taxonomy / history-conflict / migration-copy / i
 - 导入字段和异常说明： [用户指南中的账单格式](../product/user-guide.md#账单格式)
 - 流水标签、分类属性和迁移语义： [15 流水标签与分类属性](15-transaction-taxonomy.md)
 
-## v2.1.0 必测补充
+> 以下 2.x 条目保留旧版历史行为，不作为 3.0.0 验收标准。
+
+## 历史验收：v2.1.0
 
 以已发布 v2.0.0 为基准，在隔离 Vault 使用合成数据，记录真实 Obsidian 版本、语言、主题和窗口宽度。
 组件与浏览器测试不代替宿主验收；仅记录实际完成的项目，未执行的场景明确标为未测试。
@@ -290,7 +292,7 @@ fixture：empty / basic-month / taxonomy / history-conflict / migration-copy / i
 - schema 13/14/15 本地开发合成库同样检查只读、保护备份、精确/零元/不限条件及默认重写行为保留。
 - 格式 9 正式版备份与格式 8/10/11 备份均验证恢复；格式 12 检查金额端点、精确例外和重写设置完整往返。恢复失败不得覆盖当前库。
 
-## v2.2.0 必测补充
+## 历史验收：v2.2.0
 
 本轮按用户要求以鼠标交互为验收重点，不新增键盘误触测试要求。个人库只测试打开、显示、预览和取消，真实写入使用合成 fixture；每次覆盖插件后完整退出并重启，全部测试结束退出 Obsidian 并确认应用已关闭。
 
@@ -308,7 +310,7 @@ fixture：empty / basic-month / taxonomy / history-conflict / migration-copy / i
 
 本轮执行状态以 [v2.2.0 验收记录](logs/release-v2.2.0.md) 为准；记录中的阻塞和未测试项不代表通过。
 
-## v2.3.0 必测补充
+## 历史验收：v2.3.0
 
 v2.3.0 的合并和规则应用以本节为当前验收口径，前面的版本补充保留为历史记录。
 

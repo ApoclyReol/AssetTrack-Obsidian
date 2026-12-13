@@ -118,8 +118,8 @@ schema 13 的五张 taxonomy 表由同一 Repository 事务和外键维护。
   `TransactionLedger.tsx`、`StatementImportModal.tsx` 和 `LedgerRecordModal.tsx` 承担流水展示、标准账单导入与单笔编辑；资产、借款和固定资产区块位于 `src/ui/month/`；
 - `RulesEditor.tsx` 负责配置页渲染和保存动作；`useConfigurationSession.ts` 统一分类/规则 dirty
   状态，`useRuleAnalytics.ts` 负责健康统计。分类定义表与匹配规则表位于 `src/ui/rules/`，
-  数据健康、商品总览和历史迁移位于 `src/ui/configuration/`；`RuleHistoryModal.tsx` 只保留
-  旧内部导入的 re-export，不再提供第二个 Modal 外壳或关闭入口；
+  数据健康、商品总览和历史迁移位于 `src/ui/configuration/`；商品和交易对手更名从
+  `HistoryItemEditorModal.tsx` 进入，不另开旧版弹窗；
 - `AssetTrackRepository.ts` 是 application-facing persistence facade、读取协调和事务上下文入口。月份、账户余额、流水、借款、
   固定资产写入位于 `monthWriteRepository.ts`，分类、规则和账户定义写入位于
   `configurationWriteRepository.ts`，分类回溯和商品名称统一位于 `historyWriteRepository.ts`。

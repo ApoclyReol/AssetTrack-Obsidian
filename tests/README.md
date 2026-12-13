@@ -5,8 +5,7 @@
 ```text
 tests/
 ├─ domain/       纯财务计算、规则、金额、读取窗口和交易质检
-├─ database/     SQLite repository、schema/migration、revision 和事务边界
-├─ import/       标准账单格式解析与导入
+├─ database/     SQLite repository、标准账单、schema/migration、revision 和事务边界
 ├─ ui/           React 组件、ItemView、草稿恢复和展示模型
 ├─ services/     备份恢复、i18n、设置和 Vault 数据目录边界
 ├─ performance/  独立 SQLite 性能门禁

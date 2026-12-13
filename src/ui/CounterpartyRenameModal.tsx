@@ -1,7 +1,5 @@
-import { ManagedModal } from "./ManagedModal";
-import { Notice, type App } from "obsidian";
-import { createElement, useEffect, useRef, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { Notice } from "obsidian";
+import { useEffect, useRef, useState } from "react";
 import type {
   CounterpartyRenamePreview,
   ProductHistoryTransaction
@@ -19,7 +17,6 @@ import { HistoryRenameRuleImpact } from "./HistoryRenameRuleImpact";
 export type CounterpartyRenameGroup = Pick<HistoricalProductStat, "transaction_type" | "product_key" | "product">;
 
 export interface CounterpartyRenameModalOptions {
-  app: App;
   api: ConfigurationEditorPort;
   group: CounterpartyRenameGroup;
   onSaved: () => void;
@@ -40,7 +37,7 @@ export function CounterpartyRenameContent({
   onSaved,
   onDataChanged,
   onClose
-}: Omit<CounterpartyRenameModalOptions, "app"> & { hostWindow: Window; onClose?: () => void }) {
+}: CounterpartyRenameModalOptions & { hostWindow: Window; onClose?: () => void }) {
   const [rows, setRows] = useState<ProductHistoryTransaction[] | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [targetCounterparty, setTargetCounterparty] = useState(group.product);
@@ -201,36 +198,4 @@ export function CounterpartyRenameContent({
       {onClose && <button type="button" disabled={loading} onClick={onClose}>{t("关闭", "Close")}</button>}
     </div>
   </div>;
-}
-
-export class CounterpartyRenameModal extends ManagedModal {
-  private root: Root | null = null;
-
-  constructor(private readonly options: CounterpartyRenameModalOptions) {
-    super(options.app);
-  }
-
-  onOpen(): void {
-    this.installInteraction();
-    this.setTitle(t("编辑交易对手", "Edit counterparty"));
-    this.modalEl.addClass("asset-track-native-modal", "asset-track-product-rename-modal");
-    const hostWindow = this.app.workspace.containerEl.ownerDocument.defaultView;
-    if (!hostWindow) return;
-    this.root = createRoot(this.contentEl);
-    this.root.render(createElement(CounterpartyRenameContent, {
-      api: this.options.api,
-      group: this.options.group,
-      hostWindow,
-      onSaved: this.options.onSaved,
-      onDataChanged: this.options.onDataChanged,
-      onClose: () => this.completeClose()
-    }));
-  }
-
-  onClose(): void {
-    super.onClose();
-    this.root?.unmount();
-    this.root = null;
-    this.contentEl.empty();
-  }
 }

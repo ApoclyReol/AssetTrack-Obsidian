@@ -9,10 +9,8 @@ import {
   within
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  HistoryBackfillContent,
-  ProductRenameContent
-} from "../../src/ui/RuleHistoryModal";
+import { HistoryBackfillContent } from "../../src/ui/configuration/RuleHistoryWorkspace";
+import { ProductRenameContent } from "../../src/ui/ProductRenameModal";
 import { HistoryItemEditorContent } from "../../src/ui/HistoryItemEditorModal";
 import type { App } from "obsidian";
 import { fixture } from "../database/databaseTestFixtures";

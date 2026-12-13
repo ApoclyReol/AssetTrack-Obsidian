@@ -75,8 +75,7 @@ Asset Track v${manifest.version} 的生产 \`main.js\` 会打包以下直接依�
 ${rows.join("\n")}
 
 SheetJS 使用固定 CDN tarball，\`package-lock.json\` 同时锁定下载地址、版本和
-integrity。当前 SheetJS 由账单解析模块静态导入，因此随 React、Recharts 一起进入
-初始 \`main.js\`，尚未延迟加载。
+integrity。SheetJS 与 React、Recharts 同属生产 \`main.js\`，但只有读取 Excel 账单时才初始化 SheetJS；CSV 导入不触发它。
 
 Obsidian、Electron 和开发/测试工具未打入插件的三个发布文件，分别遵循其自身许可。
 `;

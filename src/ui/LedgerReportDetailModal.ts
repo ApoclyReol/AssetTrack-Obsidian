@@ -57,16 +57,16 @@ export class LedgerReportDetailModal extends ManagedModal {
     const region = this.contentEl.createDiv({ cls: "asset-track-report-detail-list", attr: {
       role: "region", "aria-label": t("逐笔流水", "Transactions"), tabindex: "0"
     } });
-    const table = region.createEl("table");
+    const table = region.createEl("table", { cls: "asset-track-drilldown-table" });
     const header = table.createEl("thead").createEl("tr");
     const columns = [
-      { label: t("日期", "Date"), css: "date" }, { label: t("收支", "Type"), css: "meta" },
-      { label: t("原商品", "Original item"), css: "item" }, { label: t("交易对手", "Counterparty"), css: "meta" },
-      { label: t("项目", "Project"), css: "meta" }, { label: t("分类", "Category"), css: "meta" },
-      { label: t("金额", "Amount"), css: "amount" }
+      { label: t("日期", "Date"), key: "date" }, { label: t("收支", "Type"), key: "type" },
+      { label: t("原商品", "Original item"), key: "item" }, { label: t("交易对手", "Counterparty"), key: "counterparty" },
+      { label: t("项目", "Project"), key: "project" }, { label: t("分类", "Category"), key: "category" },
+      { label: t("金额", "Amount"), key: "amount" }
     ];
     for (const column of columns) header.createEl("th", {
-      text: column.label, cls: `asset-track-report-detail-col-${column.css}`, attr: { scope: "col" }
+      text: column.label, attr: { scope: "col", "data-column": column.key }
     });
 
     for (const [month, entries] of months) {
@@ -74,7 +74,7 @@ export class LedgerReportDetailModal extends ManagedModal {
       const children: HTMLTableRowElement[] = [];
       if (months.size > 1) {
         const group = body.createEl("tr", { cls: "asset-track-report-detail-group" });
-        const cell = group.createEl("th", { attr: { colspan: "7", scope: "rowgroup" } });
+        const cell = group.createEl("th", { attr: { colspan: String(columns.length), scope: "rowgroup" } });
         const button = cell.createEl("button", { attr: { type: "button", "aria-expanded": "true" } });
         button.createSpan({ text: "›", cls: "asset-track-report-detail-chevron", attr: { "aria-hidden": "true" } });
         button.createSpan({ text: month });
@@ -92,7 +92,7 @@ export class LedgerReportDetailModal extends ManagedModal {
         const values = [row.transaction_date, businessLabel(row.type), row.product, row.counterparty, row.unified_product_name,
           row.category, formatAmount(reportSignedAmount(row))];
         for (const [index, value] of values.entries()) {
-          const cell = tr.createEl("td", { text: value || "—", cls: `asset-track-report-detail-col-${columns[index].css}` });
+          const cell = tr.createEl("td", { text: value || "—", attr: { "data-column": columns[index].key } });
           if (index === 2) {
             const meta = [businessLabel(row.type), row.counterparty,
               row.unified_product_name && t(`项目：${row.unified_product_name}`, `Project: ${row.unified_product_name}`),

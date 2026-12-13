@@ -1,12 +1,9 @@
-import { ManagedModal } from "./ManagedModal";
-import { Notice, type App } from "obsidian";
+import { Notice } from "obsidian";
 import {
-  createElement,
   useEffect,
   useRef,
   useState
 } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import type {
   HistoricalProductStat
 } from "../types/rules";
@@ -24,7 +21,6 @@ import { StaticTableHeader } from "./TablePrimitives";
 import { HistoryRenameRuleImpact } from "./HistoryRenameRuleImpact";
 
 export interface ProductRenameModalOptions {
-  app: App;
   api: ConfigurationEditorPort;
   group: ProductRenameGroup;
   onSaved: () => void;
@@ -45,7 +41,7 @@ export function ProductRenameContent({
   onSaved,
   onDataChanged,
   onClose
-}: Omit<ProductRenameModalOptions, "app"> & {
+}: ProductRenameModalOptions & {
   hostWindow: Window;
   onClose?: () => void;
 }) {
@@ -214,36 +210,4 @@ export function ProductRenameContent({
       {onClose && <button type="button" disabled={loading} onClick={onClose}>{t("关闭", "Close")}</button>}
     </div>
   </div>;
-}
-
-export class ProductRenameModal extends ManagedModal {
-  private root: Root | null = null;
-
-  constructor(private readonly options: ProductRenameModalOptions) {
-    super(options.app);
-  }
-
-  onOpen(): void {
-    this.installInteraction();
-    this.setTitle(t("编辑商品", "Edit item"));
-    this.modalEl.addClass("asset-track-native-modal", "asset-track-product-rename-modal");
-    const hostWindow = this.app.workspace.containerEl.ownerDocument.defaultView;
-    if (!hostWindow) return;
-    this.root = createRoot(this.contentEl);
-    this.root.render(createElement(ProductRenameContent, {
-      api: this.options.api,
-      group: this.options.group,
-      hostWindow,
-      onSaved: this.options.onSaved,
-      onDataChanged: this.options.onDataChanged,
-      onClose: () => this.completeClose()
-    }));
-  }
-
-  onClose(): void {
-    super.onClose();
-    this.root?.unmount();
-    this.root = null;
-    this.contentEl.empty();
-  }
 }

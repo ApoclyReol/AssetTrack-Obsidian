@@ -13,9 +13,9 @@ focused monthly review: import what already exists, resolve the few things that 
 judgment, check the result, and move on.
 
 > [!IMPORTANT]
-> Current recommended version: **2.2.0**. Preview batch edits in the same dialog, add or remove
-> multiple tags, and undo unsaved transaction operations. Category and history dialogs are clearer,
-> and updating from 2.1.0 does not require a ledger upgrade.
+> **3.0.0 is being prepared for release.** If you are upgrading from 2.3.5, keep a separate backup
+> and read the [upgrade and rollback guide](docs/product/upgrade-3.md). The ledger is migrated only
+> after you choose **Back up and upgrade** in the new version.
 
 ## Why Asset Track
 
@@ -31,7 +31,7 @@ The guiding idea is simple: the system handles repetitive organization; you keep
 ```text
 Export your bills
         ↓
-Import and map the fields
+Prepare and import one standard monthly statement
         ↓
 Resolve exceptions and categories
         ↓
@@ -52,20 +52,11 @@ Asset Track is a good fit if you:
 
 ## What it covers
 
-- CSV, XLSX, and XLS bill import with reusable field mappings;
-- monthly transactions, accounts, loans, investments, and fixed assets;
-- investment-account selection for deposits and withdrawals, with account-level monthly investment analysis;
-- category and precise product, counterparty, combined, and daifu rules for repeated cleanup;
-- outgoing, incoming, and investment transaction tabs with detail and grouped views;
-- previewed batch edits, income/daifu conversion, and local audit records;
-- conflict and missing-category review;
-- monthly and annual spending and asset analysis;
-- reconciliation between transactions and asset changes;
-- local backup, restore, and data-directory migration.
-
-Amount rules support exact amounts, inequalities, and ranges with inclusive or exclusive endpoints. Exact amounts take priority over ranges and unrestricted rules; overlapping ranges for the same text condition are rejected. Each item/counterparty summary has a merge action that works without matching rules. Merging uses current draft values, keeps categories and complete tag sets separate, and excludes tagged rows by default. It keeps the summary name and clears the other name only when original names differ, as shown in the preview. Saving replaces each eligible partition with one first-day transaction; no split-back operation is provided. Rules have explicit keep-or-clear behavior for blank rewrites, a compact toolbar and conflict details. Open the plugin after updating and choose Back up and upgrade when prompted; a local protection backup is created first.
-
-Version 2.2.0 adds same-dialog batch previews, multi-tag add/remove and up to ten draft undo steps. Category attributes and historical migration have separate entry points. Deleting a referenced category transfers its transactions and rules to a category of the same type, after creating a protection backup.
+- Import one standardized CSV, XLSX, or XLS statement per month. A successful import is saved immediately, the same file cannot add duplicates, and the submitted file stays available for review.
+- Group entries by project without replacing originals; expand each group to edit entries, manage tags, or apply the month's keyword rules.
+- Reconcile your ledger against month-end balances and separately manage loans, investments, and fixed assets.
+- Switch between monthly or annual analysis and reports. Open related entries by date, category, attribute, tag, project, or item. The spending calendar distinguishes missing records from recorded days with no spending.
+- Back up, restore, and move data locally using Settings.
 
 ## Installation
 
@@ -82,7 +73,7 @@ If the community directory is unavailable, download only `main.js`, `manifest.js
 3. After installation, open the editor in either of these ways:
    - Click the <img src="docs/product/assets/landmark.svg" width="18" height="18" alt="Asset Track ribbon icon"> Asset Track icon in the ribbon.
    - Press `Cmd/Ctrl + P` to open the command palette, then run `Asset Track: Open editor`.
-4. Import this month’s bills, review the exceptions, update month-end assets, and save the month.
+4. Import the month’s statement, review exceptions, save month-end balances, and check reconciliation.
 
 ## Data and privacy
 
@@ -110,6 +101,8 @@ you explicitly choose a backup export destination or restoration file.
 
 ## Read more
 
+- [Upgrade and rollback guide](docs/product/upgrade-3.md)
+- [UX atlas](docs/product/ux/README.md) (Chinese)
 - [Quick start and monthly workflow](docs/product/user-guide.md) (Chinese)
 - [Agent Skill for preparing and importing bills](docs/product/skills/asset-track-ledger/SKILL.md) (Chinese)
 
