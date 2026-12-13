@@ -13,6 +13,7 @@ import type {
 import { EMPTY_RULE_AMOUNT, amountRangesOverlap, matchesRuleAmount, ruleAmountBounds, ruleAmountSpecificity } from "./ruleAmounts";
 export { amountMinor, matchesRuleAmount } from "./ruleAmounts";
 import { scalarText } from "./text";
+import { projectNameKey } from "./transactionLabels";
 import { rewriteRuleFields } from "./ruleRewrites";
 import { compileKeyword, keywordFields, keywordKey, type KeywordExpression } from "./keywords";
 
@@ -36,9 +37,7 @@ export function normalizeRuleKey(value: unknown): string {
 export const normalizeProductKey = normalizeRuleKey;
 
 /** Project aliases use a whole-name match after normalizing width, case and spacing. */
-export function ruleProjectNameKey(value: unknown): string {
-  return normalizeRuleKey(scalarText(value).normalize("NFKC"));
-}
+export const ruleProjectNameKey = projectNameKey;
 
 export interface RuleRow extends RuleAmountFields {
   keyword?: string;

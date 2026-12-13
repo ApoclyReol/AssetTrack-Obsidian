@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { money } from "../../domain/moneyFormat";
-import { normalizeProductKey, ruleProjectNameKey } from "../../domain/rules";
+import { normalizeProductKey } from "../../domain/rules";
+import { projectNameKey } from "../../domain/transactionLabels";
 import type { ProductHistoryTransaction } from "../../types/history";
 import type { HistoricalProductStat, HistoryGroupBy } from "../../types/rules";
 import { businessLabel, t } from "../../i18n";
@@ -164,7 +165,7 @@ function OverviewEntries({ group, groupBy, load }: {
   if (message) return <p role="alert">{message}</p>;
   if (!rows) return <p role="status">{t("正在读取逐笔流水…", "Loading transactions…")}</p>;
   const visibleRows = selection === null ? rows : rows.filter((row) =>
-    (project ? normalizeProductKey(row.product) : ruleProjectNameKey(row.project_name)) === selection);
+    (project ? normalizeProductKey(row.product) : projectNameKey(row.project_name)) === selection);
   return <div className="asset-track-overview-detail">
     {project && <p className="asset-track-overview-latest">
       {t("最近日期", "Latest date")}：{group.last_date || "—"}

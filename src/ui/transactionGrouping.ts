@@ -6,7 +6,7 @@ import type {
   Transaction
 } from "../types/transactions";
 import { RuleMatcher } from "../domain/rules";
-import { normalizeTransactionLabel, projectGroupingLabel, transactionProjectKey } from "../domain/transactionLabels";
+import { fallbackItemGroupKey as projectGroupingLabel, normalizeTransactionLabel, transactionProjectKey } from "../domain/transactionLabels";
 export { normalizeTransactionLabel } from "../domain/transactionLabels";
 
 export type TransactionGroupBy = "product" | "counterparty";

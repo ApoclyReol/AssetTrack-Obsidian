@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { projectGroupingLabel } from "../domain/transactionLabels";
-import { ruleProjectNameKey } from "../domain/rules";
+import { isValidProjectName, projectNameKey } from "../domain/transactionLabels";
 import type { OperationAuditRecord } from "../types/operations";
 import type {
   ProjectRenamePreview, ProjectRenameQuery, ProjectRenameRequest, ProjectRenameResult, ProjectRuleReference
@@ -11,19 +10,19 @@ import { contentRevision, RepositoryValidationError, RevisionConflictError, rows
 function planProjectRename(db: DatabaseSync, query: ProjectRenameQuery) {
   const source = query.source_project.trim();
   const target = query.target_project.trim();
-  const sourceKey = ruleProjectNameKey(source);
-  const targetKey = ruleProjectNameKey(target);
-  if (!sourceKey || !targetKey || !projectGroupingLabel(target)) throw new RepositoryValidationError({ code: "project.name_required" });
+  const sourceKey = projectNameKey(source);
+  const targetKey = projectNameKey(target);
+  if (!sourceKey || !targetKey || !isValidProjectName(target)) throw new RepositoryValidationError({ code: "project.name_required" });
   const transactionRows = rows(db.prepare(`
     SELECT t.id, t.month, t.unified_product_name, m.status, m.revision
     FROM transactions t LEFT JOIN month_status m ON m.month=t.month
     WHERE t.type IN ('支出','收入','代付') AND t.unified_product_name IS NOT NULL
       AND t.unified_product_name <> '' ORDER BY t.id
   `).all());
-  const sourceRows = transactionRows.filter(row => ruleProjectNameKey(row.unified_product_name) === sourceKey);
+  const sourceRows = transactionRows.filter(row => projectNameKey(row.unified_product_name) === sourceKey);
   if (!sourceRows.length) throw new RepositoryValidationError({ code: "project.not_found" });
   const targetRows = sourceKey === targetKey ? []
-    : transactionRows.filter(row => ruleProjectNameKey(row.unified_product_name) === targetKey);
+    : transactionRows.filter(row => projectNameKey(row.unified_product_name) === targetKey);
   const affectedRows = sourceRows.filter(row => row.unified_product_name !== target);
   const monthMap = new Map<string, { month: string; count: number; writable: boolean }>();
   for (const row of affectedRows) {
@@ -38,9 +37,9 @@ function planProjectRename(db: DatabaseSync, query: ProjectRenameQuery) {
     FROM auto_rules r JOIN category_definitions c ON c.category_key=r.category_key
     WHERE r.unified_product_name <> '' ORDER BY r.id
   `).all());
-  const rulesForSource = allRules.filter(rule => ruleProjectNameKey(rule.unified_product_name) === sourceKey);
+  const rulesForSource = allRules.filter(rule => projectNameKey(rule.unified_product_name) === sourceKey);
   const rulesForTarget = sourceKey === targetKey ? []
-    : allRules.filter(rule => ruleProjectNameKey(rule.unified_product_name) === targetKey);
+    : allRules.filter(rule => projectNameKey(rule.unified_product_name) === targetKey);
   const changedRules = rulesForSource.filter(rule => rule.unified_product_name !== target);
   const toReference = (rule: typeof allRules[number]): ProjectRuleReference => ({
     id: Number(rule.id), keyword: text(rule.keyword), transaction_type: text(rule.transaction_type),

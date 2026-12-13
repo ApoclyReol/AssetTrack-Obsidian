@@ -17,7 +17,7 @@ import type {
 import type {
   Transaction
 } from "../types/transactions";
-import { normalizeProductKey, RuleMatcher, ruleMatchLevel, ruleProjectNameKey } from "../domain/rules";
+import { normalizeProductKey, RuleMatcher, ruleMatchLevel } from "../domain/rules";
 import { roundHalfEven, sum } from "../domain/money";
 import {
   createDateReadWindow,
@@ -28,6 +28,7 @@ import {
 } from "../domain/readWindows";
 import { isMonth } from "../domain/dates";
 import { scalarText } from "../domain/text";
+import { projectNameKey } from "../domain/transactionLabels";
 import { RuleReportReadModel } from "./ruleReportReadModel";
 import { transactionWindowPredicate } from "./readWindowSql";
 import type { ReadWindow, ReadWindowKind } from "../types/readWindows";
@@ -48,7 +49,7 @@ export interface ProductHistoryReadContext {
 const groupField = { product: "product", counterparty: "counterparty", project: "unified_product_name" } as const;
 
 function historyNameKey(groupBy: HistoryGroupBy, value: unknown): string {
-  return groupBy === "project" ? ruleProjectNameKey(value) : normalizeProductKey(value);
+  return groupBy === "project" ? projectNameKey(value) : normalizeProductKey(value);
 }
 
 function historyGroupType(row: Row, groupBy: HistoryGroupBy): RuleTransactionType {

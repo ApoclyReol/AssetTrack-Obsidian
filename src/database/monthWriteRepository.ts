@@ -16,7 +16,7 @@ import type {
 } from "../types/transactions";
 import { transactionTab } from "../domain/transactionTabs";
 import { ruleCategoryType } from "../domain/rules";
-import { projectGroupingLabel, transactionProjectKey } from "../domain/transactionLabels";
+import { isValidProjectName, transactionProjectKey } from "../domain/transactionLabels";
 import { finiteNumber, positiveAmountCents } from "../domain/money";
 import {
   isMonth,
@@ -403,7 +403,7 @@ export class MonthWriteRepository {
     const members = transactions.filter((row, index) => transactionProjectKey(row, index) === key);
     const value = edit.value.trim();
     if (edit.field === "project") {
-      if (!projectGroupingLabel(value)) throw new RepositoryValidationError({ code: "transaction.project_name_required" });
+      if (!isValidProjectName(value)) throw new RepositoryValidationError({ code: "transaction.project_name_required" });
       const rename = db.prepare("UPDATE transactions SET unified_product_name=? WHERE month=? AND id=?");
       for (const row of members) rename.run(value, month, row.id!);
       return;

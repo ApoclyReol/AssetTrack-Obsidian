@@ -4,7 +4,7 @@ import type { EditorShellPort } from "../services/ports";
 import type { TransactionAnalysisDrilldown } from "../types/analysis";
 import { t } from "../i18n";
 import { LEGACY_CATEGORY_ALIASES } from "../domain/calculator";
-import { projectGroupingLabel } from "../domain/transactionLabels";
+import { transactionGroupIdentity } from "../domain/transactionLabels";
 import { sum } from "../domain/money";
 import type { Transaction } from "../types/transactions";
 import { money } from "../domain/moneyFormat";
@@ -56,8 +56,8 @@ export class AnalysisTransactionsModal extends ManagedModal {
       const grouped = new Map<string, { name: string; entries: Transaction[] }>();
       entries.forEach((row, index) => {
         const name = row.unified_product_name?.trim() || row.product.trim();
-        const project = projectGroupingLabel(name);
-        const key = project ? JSON.stringify(["project", canonicalName(row), project]) : JSON.stringify(["entry", index]);
+        const identity = transactionGroupIdentity(row);
+        const key = identity ? JSON.stringify([canonicalName(row), ...identity]) : JSON.stringify(["entry", index]);
         const group = grouped.get(key) ?? { name: name || t("未填写商品", "Item not specified"), entries: [] };
         group.entries.push(row);
         grouped.set(key, group);

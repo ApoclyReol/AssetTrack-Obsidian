@@ -1,6 +1,7 @@
 import { monthEnd } from "./dates";
 import { sum } from "./money";
-import { normalizeProductKey, ruleProjectNameKey } from "./rules";
+import { normalizeProductKey } from "./rules";
+import { projectNameKey } from "./transactionLabels";
 import type { LedgerReportData } from "../types/analysis";
 import type { Transaction } from "../types/transactions";
 
@@ -64,15 +65,15 @@ export function buildLedgerReport(period: string, data: LedgerReportData) {
     monthConsumption.set(month, entries);
   }
   const projectName = (row: Transaction) => row.unified_product_name ?? "";
-  const projects = groupRows(consumption, projectName, ruleProjectNameKey).sort(byNet);
-  const noProject = consumption.filter(row => !ruleProjectNameKey(projectName(row)));
+  const projects = groupRows(consumption, projectName, projectNameKey).sort(byNet);
+  const noProject = consumption.filter(row => !projectNameKey(projectName(row)));
   const products = groupRows(expenses, (row) => row.product).sort((left, right) =>
     right.entries.length - left.entries.length || left.name.localeCompare(right.name));
   const productsByMonth = [...products].sort((left, right) =>
     right.months - left.months || right.entries.length - left.entries.length || left.name.localeCompare(right.name));
   const calendar = months.map((month) => {
     const hasData = recorded.has(month);
-    const representative = groupRows(monthConsumption.get(month) ?? [], projectName, ruleProjectNameKey).sort(byNet)[0];
+    const representative = groupRows(monthConsumption.get(month) ?? [], projectName, projectNameKey).sort(byNet)[0];
     return {
       month,
       recorded: hasData,
