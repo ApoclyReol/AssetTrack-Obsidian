@@ -20,7 +20,8 @@ export class CategoryMigrationModal extends ManagedModal {
     this.root = createRoot(this.contentEl);
     this.root.render(createElement(HistoryBackfillContent, { api: this.options.api, categories: this.options.categories,
       mode: "category", embedded: true, initialQuery: { category_key: this.options.category.category_key }, hostWindow,
-      confirmAction: async () => true, onSaved: this.options.onSaved, onDataChanged: this.options.onDataChanged }));
+      confirmAction: async () => true,
+      onSaved: () => { this.markClean(); this.options.onSaved(); }, onDataChanged: this.options.onDataChanged }));
   }
   onClose(): void { super.onClose(); this.root?.unmount(); this.root = null; this.contentEl.empty(); }
 }

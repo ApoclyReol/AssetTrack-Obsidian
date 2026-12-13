@@ -65,6 +65,7 @@ export function HistoryBackfillContent({
   const [message, setMessage] = useState("");
   const [sort, setSort] = useState<HistorySort>({ key: "last_date", direction: "desc" });
   const mounted = useRef(true);
+  const commitInFlight = useRef(false);
   const requestSequence = useRef(0);
   const autoLoadTimer = useRef<number | null>(null);
 
@@ -252,29 +253,35 @@ export function HistoryBackfillContent({
     void loadStatsForQuery(query);
   }, [detailOnly, hasFilter, hasLoadedOnce, loadStatsForQuery, mode, overview, query]);
 
+  const sourceCategoryKey = initialQuery?.category_key ?? "";
+  const reloadCategoryItems = useCallback(async () => {
+    if (!sourceCategoryKey) return;
+    await loadStatsForQuery({ category_key: sourceCategoryKey, read_scope: "all" }, true);
+  }, [loadStatsForQuery, sourceCategoryKey]);
+
   useEffect(() => {
-    if (mode !== "category" || detailOnly || !initialQuery?.category_key) return;
-    const source = categories.find((category) => category.category_key === initialQuery.category_key);
+    if (mode !== "category" || detailOnly || !sourceCategoryKey) return;
+    const source = categories.find((category) => category.category_key === sourceCategoryKey);
     setTargetCategoryKey(
       categories.find((category) => category.is_active
-        && category.category_key !== initialQuery.category_key
+        && category.category_key !== sourceCategoryKey
         && (!source || category.transaction_type === source.transaction_type))?.category_key ?? ""
     );
-    void loadStatsForQuery(
-      { category_key: initialQuery.category_key, read_scope: "all" },
-      true
-    );
-  }, [categories, detailOnly, initialQuery?.category_key, loadStatsForQuery, mode]);
+    void reloadCategoryItems();
+  }, [categories, detailOnly, mode, reloadCategoryItems, sourceCategoryKey]);
 
   useEffect(() => {
     if (!detailOnly || !detailGroup) return;
     void openDetail(detailGroup, initialQuery);
   }, [detailGroup, detailOnly, initialQuery, openDetail]);
 
-  useEffect(() => () => {
-    mounted.current = false;
-    requestSequence.current += 1;
-    if (autoLoadTimer.current !== null) hostWindow.clearTimeout(autoLoadTimer.current);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      requestSequence.current += 1;
+      if (autoLoadTimer.current !== null) hostWindow.clearTimeout(autoLoadTimer.current);
+    };
   }, [hostWindow]);
 
   const toggleAllVisible = () => {
@@ -346,30 +353,33 @@ export function HistoryBackfillContent({
   };
 
   const applyBackfill = async () => {
-    if (!preview) return;
+    if (!preview || commitInFlight.current) return;
     const previewSnapshot = preview;
     const previewSequence = requestSequence.current;
-    if (mode === "category" && !embedded) {
-      const confirmed = await confirmAction(
-        t("确认迁移历史分类？", "Confirm historical category migration?"),
-        t(
-          `将修改 ${preview.transaction_count} 条流水，涉及 ${preview.month_count} 个月份；原始日期、金额和商品不会改变。`,
-          `This will update ${preview.transaction_count} transactions across ${preview.month_count} months. Dates, amounts, and items will not change.`
-        ),
-        t("确认写入", "Apply changes")
-      );
-      if (!confirmed) return;
-    }
-    if (previewSequence !== requestSequence.current) {
-      setMessage(t("迁移预览已失效，请重新生成预览。", "The migration preview is stale. Generate a new preview."));
-      return;
-    }
-    const sequence = previewSequence + 1;
-    requestSequence.current = sequence;
-    setLoading(true);
-    setCommitting(true);
-    setMessage(t("正在写入历史分类…", "Applying historical categories…"));
+    commitInFlight.current = true;
+    let writeSequence: number | undefined;
     try {
+      if (mode === "category" && !embedded) {
+        const confirmed = await confirmAction(
+          t("确认迁移历史分类？", "Confirm historical category migration?"),
+          t(
+            `将修改 ${previewSnapshot.transaction_count} 条流水，涉及 ${previewSnapshot.month_count} 个月份；原始日期、金额和商品不会改变。`,
+            `This will update ${previewSnapshot.transaction_count} transactions across ${previewSnapshot.month_count} months. Dates, amounts, and items will not change.`
+          ),
+          t("确认写入", "Apply changes")
+        );
+        if (!confirmed) return;
+      }
+      if (!mounted.current) return;
+      if (previewSequence !== requestSequence.current) {
+        setMessage(t("迁移预览已失效，请重新生成预览。", "The migration preview is stale. Generate a new preview."));
+        return;
+      }
+      writeSequence = ++requestSequence.current;
+      setPreview(null);
+      setLoading(true);
+      setCommitting(true);
+      setMessage(t("正在写入历史分类…", "Applying historical categories…"));
       const result = await api.applyCategoryBackfill({
         transaction_ids: previewSnapshot.transaction_ids,
         target_category_key: previewSnapshot.target_category_key,
@@ -377,22 +387,36 @@ export function HistoryBackfillContent({
           previewSnapshot.months.map((month) => [month.month, month.revision])
         )
       });
-      if (!mounted.current || sequence !== requestSequence.current) return;
+      if (!mounted.current) return;
       onSaved();
       if (!mounted.current) return;
       onDataChanged();
       new Notice(t(`已更新 ${result.updated_count} 条历史流水。`, `Updated ${result.updated_count} historical transactions.`));
 
+      if (requestSequence.current !== writeSequence) return;
+      setSelectedIds(new Set());
       setMessage("");
-      if (!embedded) onClose?.();
+      if (embedded && mode === "category") {
+        // This modal has its own React root; the surrounding configuration refresh cannot update its list.
+        setGroups(null);
+        setDetailRows(null);
+        await reloadCategoryItems();
+      } else if (!embedded) {
+        onClose?.();
+      }
     } catch (error) {
-      if (sequence === requestSequence.current) setMessage(errorMessage(error));
+      if (mounted.current && (writeSequence ?? previewSequence) === requestSequence.current) {
+        setMessage(errorMessage(error));
+      }
     } finally {
-      if (sequence === requestSequence.current) { setLoading(false); setCommitting(false); }
+      commitInFlight.current = false;
+      if (mounted.current && writeSequence !== undefined) {
+        setCommitting(false);
+        if (writeSequence === requestSequence.current) setLoading(false);
+      }
     }
   };
 
-  const sourceCategoryKey = initialQuery?.category_key ?? "";
   const sourceCategory = categories.find((category) => category.category_key === sourceCategoryKey);
   const allCategoryGroupsSelected = mode === "category"
     && sortedGroups.length > 0
