@@ -69,6 +69,10 @@ Asset Track 是一款面向月度结算的本地私有个人财务工具。它�
 `styles.css`，放入 `<Vault>/.obsidian/plugins/asset-track/`。不要安装 GitHub
 自动生成的源码压缩包。
 
+## 用 Agent 整理账本
+
+从「设置 → Asset Track → Agent 协作 → 获取 Skills」打开 [Skill 目录](docs/product/skills/README.md)。三份 Skill 分别负责整理账单、核对并导入、维护分类与匹配规则。整理阶段只交付文件；导入、保存规则及应用到流水分别确认。插件本身没有内置 AI 服务。
+
 ## 数据与隐私
 
 你的财务数据保存在当前 Vault 内由你选择的目录中。Asset Track 不要求注册账户，
@@ -96,6 +100,6 @@ Vault 或系统文件。常规数据库始终位于你在当前 Vault 内选择�
 - [升级与回退说明](docs/product/upgrade-3.md)
 - [UX 图册](docs/product/ux/README.md)
 - [新手手册](docs/product/user-guide.md)
-- [Agent 账单整理与入账 Skill](docs/product/skills/asset-track-ledger/SKILL.md)
+- [Agent Skills：整理、导入和规则维护](docs/product/skills/README.md)
 
 设计、开发和发布资料见[技术文档](docs/technical/README.md)。

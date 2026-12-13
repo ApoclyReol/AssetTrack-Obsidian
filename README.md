@@ -75,6 +75,10 @@ If the community directory is unavailable, download only `main.js`, `manifest.js
    - Press `Cmd/Ctrl + P` to open the command palette, then run `Asset Track: Open editor`.
 4. Import the month’s statement, review exceptions, save month-end balances, and check reconciliation.
 
+## Working with an Agent
+
+Open **Settings → Asset Track → Agent workflows → Get skills** or see the [Agent skills directory](docs/product/skills/README.md). The three skills cover preparing monthly statements, checking and importing them into the local ledger, and reviewing categories and matching rules. Preparing files is read-only; authorize any ledger changes separately. Asset Track does not run an AI service.
+
 ## Data and privacy
 
 Your financial data stays in the folder you choose inside your vault. Asset Track does not
@@ -104,6 +108,6 @@ you explicitly choose a backup export destination or restoration file.
 - [Upgrade and rollback guide](docs/product/upgrade-3.md)
 - [UX atlas](docs/product/ux/README.md) (Chinese)
 - [Quick start and monthly workflow](docs/product/user-guide.md) (Chinese)
-- [Agent Skill for preparing and importing bills](docs/product/skills/asset-track-ledger/SKILL.md) (Chinese)
+- [Agent skills: preparing statements, importing, and maintaining rules](docs/product/skills/README.md) (Chinese)
 
 For design, development, and releases, see the [technical documentation](docs/technical/README.md).

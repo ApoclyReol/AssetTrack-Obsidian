@@ -48,4 +48,12 @@
 
 同一份文件重复选择不会新增流水；本月已经有流水时，只在确认文件中全是新增记录后才追加。文件格式无效或出现疑似重叠会阻止整批写入。
 
-想让 Agent 帮你整理账单，可以把文件和这份 [Agent 账单整理与入账说明](skills/asset-track-ledger/SKILL.md) 一起交给它。
+## 交给 Agent 协助
+
+在「设置 → Asset Track → Agent 协作」点**获取 Skills**，或直接查看 [Skill 目录](skills/README.md)。
+
+- [整理账单](skills/asset-track-ledger/SKILL.md)：把多个来源整理成标准月账单，列出排除项和待确认项，不写账本。
+- [核对与导入](skills/asset-track-import/SKILL.md)：确认目标账本、月份和金额，先备份，确认后通过本机插件导入并核对回执。
+- [分类与规则](skills/asset-track-rules/SKILL.md)：比较命中和反例，提出分类、项目名或规则；保存规则与应用到流水是两个决定。
+
+设置入口只打开 GitHub，不上传账本。让 Agent 操作前，确认它只能访问本次所需的本地文件。

@@ -31,6 +31,12 @@ export const DEFAULT_SETTINGS: AssetTrackSettings = {
   reconciliationTolerance: 100
 };
 
+const AGENT_SKILLS_REPOSITORY = "https://github.com/ApoclyReol/AssetTrack-Obsidian";
+
+function agentSkillsUrl(version: string): string {
+  return `${AGENT_SKILLS_REPOSITORY}/tree/${encodeURIComponent(version)}/docs/product/skills`;
+}
+
 const COMMON_CURRENCIES = [
   ["CNY", "人民币", "Chinese yuan"],
   ["USD", "美元", "US dollar"],
@@ -172,6 +178,23 @@ export class AssetTrackSettingTab extends PluginSettingTab {
             }
           },
         ]
+      },
+      {
+        type: "group",
+        heading: t("Agent 协作", "Agent workflows"),
+        cls: "asset-track-settings asset-track-settings-compact",
+        items: [{
+          name: t("Agent Skills", "Agent skills"),
+          desc: t("账单整理、导入与规则维护。只打开 GitHub 下载页，不会上传账本。",
+            "Prepare statements, import entries, and maintain rules. Opens GitHub without sending ledger data."),
+          render: (setting) => {
+            setting.controlEl.createEl("a", {
+              cls: "external-link",
+              text: t("获取 Skills", "Get skills"),
+              attr: { href: agentSkillsUrl(this.plugin.manifest.version), target: "_blank", rel: "noopener noreferrer" }
+            });
+          }
+        }]
       },
     ];
   }

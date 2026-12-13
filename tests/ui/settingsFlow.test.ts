@@ -90,3 +90,22 @@ describe("base currency chooser", () => {
     expect(refreshViews).toHaveBeenCalledOnce();
   });
 });
+
+it("offers the versioned Agent skills link without an initialized ledger", () => {
+  const plugin = { settings: DEFAULT_SETTINGS, manifest: { version: "3.0.0" }, isDatabaseReady: () => false };
+  const tab = new AssetTrackSettingTab({} as App, plugin as unknown as AssetTrackPlugin);
+  const group = tab.getSettingDefinitions().find(item => "heading" in item && item.heading === "Agent 协作");
+  if (!group || !("items" in group) || typeof group.items === "function") throw new Error("Missing Agent settings");
+  expect(group.visible).toBeUndefined();
+  const row = group.items?.[0];
+  if (!row || !("render" in row) || !row.render) throw new Error("Missing skills entry");
+  expect(row.visible).toBeUndefined();
+  const createEl = vi.fn();
+  row.render({ controlEl: { createEl } } as unknown as import("obsidian").Setting, {} as import("obsidian").SettingGroup);
+  expect(createEl).toHaveBeenCalledWith("a", {
+    cls: "external-link", text: "获取 Skills", attr: {
+      href: "https://github.com/ApoclyReol/AssetTrack-Obsidian/tree/3.0.0/docs/product/skills",
+      target: "_blank", rel: "noopener noreferrer"
+    }
+  });
+});

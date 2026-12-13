@@ -23,7 +23,7 @@
 - 展开项目核对逐笔流水，优先处理待分类和异常。项目汇总保留逐笔数据。升级前已合并的旧流水仍以当时保存的记录为准。
 - 在「记录 → 资产账户」维护本月账户清单并填写月末余额。在分析中分别看消费、收入、储蓄率和对账状态。固定资产从「记录 → 固定资产」维护。
 
-账单表头示例见[用户手册](user-guide.md)。可以把 [Agent 账单整理 Skill](skills/asset-track-ledger/SKILL.md) 与账单交给有权读取本地文件的 Agent，协助整理标准账单和检查新旧规则。
+账单表头示例见[用户手册](user-guide.md)。可以把 [Agent Skills](skills/README.md) 与账单交给有权读取本地文件的 Agent，协助整理标准账单和检查新旧规则。
 
 ## English
 
@@ -31,4 +31,4 @@ Asset Track 2.3.5 ledgers can upgrade directly to schema 19. Save pending edits 
 
 Historical entries, amounts, categories, tags, balances, debts and fixed assets carry forward. Rules convert to keywords; combined conditions, effective amount boundaries and target categories carry forward. Single-condition rules can also match the other field, so review common rules before your first import. Item rewrites become project names. The original rules, including counterparty overrides and clearing settings, remain in the protection snapshot. Use a separate copy of that snapshot with 2.3.5 if you need to roll back.
 
-Import one standard statement per calendar month. Drill down from projects to individual entries and use the separate spending and income views to review the results. The [user guide](user-guide.md) contains the statement format. The [agent skill](skills/asset-track-ledger/SKILL.md) can help prepare statements and review classification rules locally.
+Import one standard statement per calendar month. Drill down from projects to individual entries and use the separate spending and income views to review the results. The [user guide](user-guide.md) contains the statement format. The [agent skills](skills/README.md) can help prepare statements and review classification rules locally.

@@ -4,7 +4,7 @@
 
 - [3.0 升级与使用说明](product/upgrade-3.md)列出 2.3.5 直升路径、规则转换和回退方法。
 - [新手手册](product/user-guide.md)了解需要准备什么、如何完成月结，以及能看到哪些结果。
-- [Agent 账单整理与入账 Skill](product/skills/asset-track-ledger/SKILL.md)可与原始账单一起交给 Agent，用于整理账单、维护分类和规则，或在确认后直接入账。
+- [Agent Skills](product/skills/README.md)分别覆盖标准账单整理、核对导入及分类和规则维护；写入前确认目标与范围。
 
 - [UX 图册](product/ux/README.md)按界面还原操作路径，截图使用合成账本。
 
