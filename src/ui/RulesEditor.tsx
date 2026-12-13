@@ -151,6 +151,7 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
     setAnalyticsReady,
     setHistoryPanelKey,
     applyAnalytics,
+    invalidateAnalytics,
     loadAnalytics,
     scheduleAnalyticsLoad
   } = useRuleAnalytics({
@@ -281,6 +282,7 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
   if (!workspace) return <Status state={state} />;
 
   const reportCommittedConfigurationSave = () => {
+    invalidateAnalytics();
     skipNextDataVersion.current = false;
     onSaved();
     onDataChanged();
@@ -389,9 +391,9 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
     try {
       analytics = await api.ruleWorkspaceAnalytics();
       if (
-        analytics.categories_revision < result.revision
-        || analytics.rules_revision < (result.rules_revision ?? workspace.rules_revision)
-      ) throw new Error("stale analytics snapshot");
+        analytics.categories_revision !== result.revision
+        || analytics.rules_revision !== (result.rules_revision ?? workspace.rules_revision)
+      ) throw new Error("analytics snapshot does not match the saved configuration");
     } catch {
       if (!mounted.current) return { saved: false };
       reportCommittedConfigurationSave();
@@ -507,9 +509,9 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
     try {
       analytics = await api.ruleWorkspaceAnalytics();
       if (
-        analytics.categories_revision < workspace.categories_revision
-        || (result?.revision !== undefined && analytics.rules_revision < result.revision)
-      ) throw new Error("stale analytics snapshot");
+        analytics.categories_revision !== workspace.categories_revision
+        || (result?.revision !== undefined && analytics.rules_revision !== result.revision)
+      ) throw new Error("analytics snapshot does not match the saved configuration");
     } catch {
       if (!mounted.current) return false;
       reportCommittedConfigurationSave();
@@ -710,6 +712,9 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
       let analytics: Awaited<ReturnType<ConfigurationEditorPort["ruleWorkspaceAnalytics"]>>;
       try {
         analytics = await api.ruleWorkspaceAnalytics();
+        if (analytics.categories_revision !== workspace.categories_revision || analytics.rules_revision !== savedResult.revision) {
+          throw new Error("analytics snapshot does not match the saved configuration");
+        }
       } catch {
         if (!currentConfigurationRequest(sequence, generation)) {
           reportConcurrentCommit();

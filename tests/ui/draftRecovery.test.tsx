@@ -688,10 +688,11 @@ describe("editor draft restoration", () => {
       }),
       saveCategories: vi.fn().mockResolvedValue({
         revision: 6,
+        rules_revision: 7,
         rows: [{ ...category, name: "恢复分类" }]
       }),
       ruleWorkspaceAnalytics: vi.fn().mockResolvedValue(analytics),
-      saveRules: vi.fn().mockResolvedValue(undefined)
+      saveRules: vi.fn().mockResolvedValue({ revision: 7, rows: workspace.rules })
     });
     const ref = createRef<RulesEditorHandle>();
 

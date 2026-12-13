@@ -20,6 +20,7 @@ export interface RuleAnalyticsState {
   setAnalyticsReady: Dispatch<SetStateAction<boolean>>;
   setHistoryPanelKey: Dispatch<SetStateAction<number>>;
   applyAnalytics: (analytics: RuleWorkspaceAnalytics) => void;
+  invalidateAnalytics: () => void;
   loadAnalytics: () => Promise<void>;
   scheduleAnalyticsLoad: () => void;
 }
@@ -39,11 +40,12 @@ export function useRuleAnalytics({
   const applyAnalyticsSnapshot = useCallback((analytics: RuleWorkspaceAnalytics) => {
     setWorkspace((current) => {
       if (!current) return current;
-      if (
-        analytics.categories_revision < current.categories_revision
-        || analytics.rules_revision < current.rules_revision
-      ) return current;
-      if (!dirtyFlagsRef.current.category && !dirtyFlagsRef.current.rule) {
+      const hasDraft = dirtyFlagsRef.current.category || dirtyFlagsRef.current.rule;
+      // Revisions are content hashes; arrival order is handled separately by the request sequence.
+      // Never annotate a draft with statistics for a different persisted baseline.
+      if (hasDraft && (analytics.categories_revision !== current.categories_revision
+        || analytics.rules_revision !== current.rules_revision)) return current;
+      if (!hasDraft) {
         return {
           ...current,
           categories_revision: analytics.categories_revision,
@@ -95,10 +97,18 @@ export function useRuleAnalytics({
     setAnalyticsReady(true);
   }, [dirtyFlagsRef, setWorkspace]);
 
-  const applyAnalytics = useCallback((analytics: RuleWorkspaceAnalytics) => {
+  const invalidateAnalytics = useCallback(() => {
     analyticsRequestSequence.current += 1;
+    if (analyticsTimer.current !== null) {
+      hostWindow.clearTimeout(analyticsTimer.current);
+      analyticsTimer.current = null;
+    }
+  }, [hostWindow]);
+
+  const applyAnalytics = useCallback((analytics: RuleWorkspaceAnalytics) => {
+    invalidateAnalytics();
     applyAnalyticsSnapshot(analytics);
-  }, [applyAnalyticsSnapshot]);
+  }, [applyAnalyticsSnapshot, invalidateAnalytics]);
 
   const loadAnalytics = useCallback(async () => {
     const sequence = ++analyticsRequestSequence.current;
@@ -116,13 +126,13 @@ export function useRuleAnalytics({
 
   const scheduleAnalyticsLoad = useCallback(() => {
     if (analyticsTimer.current !== null) hostWindow.clearTimeout(analyticsTimer.current);
-    analyticsTimer.current = hostWindow.setTimeout(() => { void loadAnalytics(); }, 0);
+    analyticsTimer.current = hostWindow.setTimeout(() => {
+      analyticsTimer.current = null;
+      void loadAnalytics();
+    }, 0);
   }, [hostWindow, loadAnalytics]);
 
-  useEffect(() => () => {
-    analyticsRequestSequence.current += 1;
-    if (analyticsTimer.current !== null) hostWindow.clearTimeout(analyticsTimer.current);
-  }, [hostWindow]);
+  useEffect(() => invalidateAnalytics, [invalidateAnalytics]);
 
   return {
     analyticsReady,
@@ -130,6 +140,7 @@ export function useRuleAnalytics({
     setAnalyticsReady,
     setHistoryPanelKey,
     applyAnalytics,
+    invalidateAnalytics,
     loadAnalytics,
     scheduleAnalyticsLoad
   };
