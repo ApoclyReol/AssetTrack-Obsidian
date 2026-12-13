@@ -44,6 +44,7 @@ export function HistoryBackfillContent({
   onOpenDetail,
   onOpenProductRename,
   onOpenCounterpartyRename,
+  onOpenProjectRename,
   onGroupBy,
   onCreateRule,
   hideIssueFilter = false,
@@ -66,7 +67,6 @@ export function HistoryBackfillContent({
   const mounted = useRef(true);
   const requestSequence = useRef(0);
   const autoLoadTimer = useRef<number | null>(null);
-  const skipNextQueryRef = useRef(false);
 
   const query = useMemo(
     () => queryFromFilters(overview ? { ...filters, issue_filter: "" } : filters, groupBy),
@@ -77,6 +77,11 @@ export function HistoryBackfillContent({
     () => sortGroups(groups ?? [], sort),
     [groups, sort]
   );
+  const overviewCoverage = overview && groupBy === "product" && groups ? groups.reduce((coverage, group) => {
+    coverage.total += group.occurrences;
+    coverage.unassigned += group.related_items?.find((item) => item.key === "")?.count ?? 0;
+    return coverage;
+  }, { total: 0, unassigned: 0 }) : null;
   const detailView = detailRows ?? [];
   const visibleIds = detailView.map((row) => row.id);
   const allVisibleSelected = visibleIds.length > 0
@@ -95,7 +100,7 @@ export function HistoryBackfillContent({
         ? t("正在加载商品总览…", "Loading item overview…")
         : t("正在加载筛选后的历史统计…", "Loading filtered history statistics…"));
     try {
-      const result = overview && mode === "product" && !Object.keys(requestedQuery).some((key) => key !== "group_by")
+      const result = overview && mode === "product"
         ? await api.productOverview(requestedQuery)
         : categoryMode
           ? await api.productHistory(requestedQuery)
@@ -110,7 +115,6 @@ export function HistoryBackfillContent({
       setPreview(null);
       setMessage("");
       if (overview && mode === "product" && !requestedQuery.from_date && !requestedQuery.to_date && result.scope) {
-        skipNextQueryRef.current = true;
         setFilters((current) => ({
           ...current,
           from_date: result.scope?.from_date ?? current.from_date,
@@ -138,6 +142,7 @@ export function HistoryBackfillContent({
     setFilters(nextFilters);
     onQueryChange?.(nextQuery);
     setScope(null);
+    if (overview) setGroups(null);
     setSelectedGroup(null);
     setDetailRows(null);
     setSelectedIds(new Set());
@@ -181,6 +186,20 @@ export function HistoryBackfillContent({
     setPreview(null);
     setMessage("");
   };
+
+  const loadOverviewEntries = useCallback(async (group: HistoricalProductStat) => {
+    const result = await api.productHistory({
+      ...query,
+      from_date: scope?.from_date,
+      to_date: scope?.to_date,
+      group_by: groupBy,
+      product_key: group.product_key,
+      transaction_type: groupBy === "project" ? query.transaction_type : group.transaction_type
+    });
+    return result.rows.filter((row) =>
+      (groupBy === "project" && row.type === "代付" ? "支出" : row.type) === group.transaction_type
+    ).sort((left, right) => right.transaction_date.localeCompare(left.transaction_date) || right.id - left.id);
+  }, [api, groupBy, query, scope]);
 
   const openDetail = useCallback(async (
     group: HistoricalProductStat,
@@ -229,10 +248,6 @@ export function HistoryBackfillContent({
 
   useEffect(() => {
     if (mode !== "product" || detailOnly || hasLoadedOnce) return;
-    if (skipNextQueryRef.current) {
-      skipNextQueryRef.current = false;
-      return;
-    }
     if (!overview && !hasFilter) return;
     void loadStatsForQuery(query);
   }, [detailOnly, hasFilter, hasLoadedOnce, loadStatsForQuery, mode, overview, query]);
@@ -453,6 +468,10 @@ export function HistoryBackfillContent({
       {t("正在加载当前分类下的商品…", "Loading items in this category…")}
     </p>}
 
+    {overviewCoverage && <p className="asset-track-read-window-note">
+      {t(`未设项目 ${overviewCoverage.unassigned} / ${overviewCoverage.total} 笔`,
+        `Without project: ${overviewCoverage.unassigned} / ${overviewCoverage.total} entries`)}
+    </p>}
     {mode === "product" && !detailOnly && !selectedGroup && groups && (overview
       ? <ProductOverviewTable
           groups={sortedGroups}
@@ -462,7 +481,9 @@ export function HistoryBackfillContent({
           onOpenProductRename={groupBy === "product" ? onOpenProductRename : undefined}
           onOpenCounterpartyRename={groupBy === "counterparty" ? onOpenCounterpartyRename : undefined}
           onCreateRule={onCreateRule}
+          onOpenProjectRename={groupBy === "project" ? onOpenProjectRename : undefined}
           groupBy={groupBy}
+          loadEntries={loadOverviewEntries}
         />
       : <ProductHealthTable
           groups={sortedGroups}
@@ -501,7 +522,7 @@ export function HistoryBackfillContent({
       targetCategories={targetCategories}
       preview={preview}
       loading={loading}
-      onClose={() => onClose?.()}
+      onClose={onClose}
       onBack={() => {
         requestSequence.current += 1;
         setLoading(false);

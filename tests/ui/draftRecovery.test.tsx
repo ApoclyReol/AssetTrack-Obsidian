@@ -163,6 +163,8 @@ function monthApi(overrides: Partial<MonthEditorPort> = {}): MonthEditorPort {
   return {
     month: vi.fn().mockResolvedValue(monthWorkspace(1)),
     deleteMonth: vi.fn().mockResolvedValue({}),
+    previewMonthDeletion: vi.fn().mockResolvedValue({ revision: 1, debt_impact_revision: 10, loans: 0,
+      repayments: 0, affected_loans: 0, legacy_settlements: 0, dependent_months: [], locked: false }),
     saveMonth: vi.fn().mockResolvedValue(monthWorkspace(1)),
     saveMonthSection: vi.fn().mockResolvedValue(monthWorkspace(1)),
     editTransaction: vi.fn().mockResolvedValue(monthWorkspace(1)),
@@ -322,6 +324,10 @@ describe("editor draft restoration", () => {
       month,
       createMonth,
       deleteMonth,
+      previewMonthDeletion: vi.fn().mockResolvedValue({
+        revision: emptyDraft.revision, debt_impact_revision: 10, loans: 0, repayments: 0,
+        affected_loans: 0, legacy_settlements: 0, dependent_months: [], locked: false
+      }),
       ruleWorkspaceShell: vi.fn().mockResolvedValue({
         categories_revision: 1,
         rules_revision: 1,
@@ -367,7 +373,7 @@ describe("editor draft restoration", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "删除月份" }));
     await waitFor(() => expect((monthSelect as HTMLSelectElement).value).toBe("2026-08"));
-    expect(deleteMonth).toHaveBeenCalledWith("2026-09", expect.any(Number));
+    expect(deleteMonth).toHaveBeenCalledWith("2026-09", expect.any(Number), 10);
     expect(month).toHaveBeenLastCalledWith("2026-08");
     expect(await screen.findByRole("textbox", { name: "项目 恢复商品" })).toBeTruthy();
   });
@@ -759,7 +765,7 @@ describe("editor draft restoration", () => {
   it("recalculates reconciliation for repayments in the loaded month", async () => {
     const workspace = debtReconciliationWorkspace();
     workspace.debts[0] = { ...workspace.debts[0], remaining_amount: 0,
-      repayments: [{ date: "2026-02-15", amount: 200 }], is_paid: true, paid_date: "2026-02-15" };
+      repayments: [{ id: 2, date: "2026-02-15", amount: 200 }], is_paid: true, paid_date: "2026-02-15" };
     const snapshot: MonthEditorDraftSnapshot = {
       kind: "transactions",
       month: "2026-02",

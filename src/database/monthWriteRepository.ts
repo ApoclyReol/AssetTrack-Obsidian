@@ -8,6 +8,7 @@ import type {
 import type {
   DebtRecord,
   FixedAsset,
+  MonthDeletionPreview,
   MonthSectionSaveRequest
 } from "../types/month";
 import type {
@@ -28,7 +29,7 @@ import {
 } from "../domain/dates";
 import { validateTransactions } from "../domain/validators";
 import type { ValidationIssue } from "../domain/validators";
-import { RepositoryValidationError, RevisionConflictError, rows, text, transactionFromRow, debtFromRow, normalizeAsset, boolean, type Row } from "./repositoryPrimitives";
+import { RepositoryValidationError, RevisionConflictError, contentRevision, rows, text, transactionFromRow, debtFromRow, normalizeAsset, boolean, type Row } from "./repositoryPrimitives";
 import type { MonthWriteDependencies } from "./repositoryWriteContext";
 import { storedRuleMatcher } from "./storedRules";
 
@@ -57,19 +58,72 @@ export class MonthWriteRepository {
     inheritMonthAssetAccounts(db, month);
   }
 
+  private monthDebtDeletionImpact(db: DatabaseSync, month: string) {
+    const args = [month, month];
+    const belongsToMonth = (alias: string, date: string) =>
+      `(substr(${alias}.${date},1,7)=? OR ${alias}.import_id IN (SELECT id FROM statement_imports WHERE month=?))`;
+    // Use the business date for manually entered rows, and retain the statement
+    // ownership check for imported rows (including older statement data).
+    const loans = db.prepare(`SELECT d.* FROM debt_manager d
+      WHERE ${belongsToMonth("d", "start_date")} ORDER BY d.id`).all(...args);
+    const repayments = db.prepare(`SELECT p.*, substr(d.start_date,1,7) AS loan_month
+      FROM debt_repayments p JOIN debt_manager d ON p.debt_id=d.id
+      WHERE ${belongsToMonth("p", "date")} ORDER BY p.id`).all(...args);
+    const originMovements = db.prepare(`SELECT p.*, s.month AS statement_month FROM debt_repayments p
+      JOIN debt_manager d ON p.debt_id=d.id LEFT JOIN statement_imports s ON p.import_id=s.id
+      WHERE ${belongsToMonth("d", "start_date")} ORDER BY p.id`).all(...args);
+    const legacySettlements = db.prepare(`SELECT * FROM debt_manager WHERE is_paid=1 AND substr(paid_date,1,7)=?
+      ORDER BY id`).all(month);
+    const removedLoans = new Set(loans.map(loan => Number(loan.id)));
+    const keptLegacy = legacySettlements.filter(loan => !removedLoans.has(Number(loan.id)));
+    const dependentMonths = new Set<string>();
+    const checkDependency = (value: string) => {
+      if (value && value !== month) dependentMonths.add(value);
+    };
+    for (const movement of originMovements) {
+      checkDependency(text(movement.date).slice(0, 7));
+      checkDependency(text(movement.statement_month));
+    }
+    for (const loan of loans) {
+      if (boolean(loan.is_paid)) checkDependency(text(loan.paid_date).slice(0, 7));
+    }
+    const affectedLoans = new Set([
+      ...repayments.filter(payment => !removedLoans.has(Number(payment.debt_id))).map(payment => Number(payment.debt_id)),
+      ...keptLegacy.map(loan => Number(loan.id))
+    ]);
+    return { loans, repayments, keptLegacy, dependentMonths: [...dependentMonths].sort(),
+      affectedLoans: affectedLoans.size,
+      revision: contentRevision([loans, repayments, originMovements, keptLegacy]) };
+  }
+
+  previewMonthDeletion(db: DatabaseSync, month: string): MonthDeletionPreview {
+    if (!isMonth(month)) throw new RepositoryValidationError({ code: "month.invalid", params: { month } });
+    const status = this.context.monthStatus(db, month);
+    const impact = this.monthDebtDeletionImpact(db, month);
+    return { revision: Number(status?.revision ?? 0), debt_impact_revision: impact.revision,
+      loans: impact.loans.length, repayments: impact.repayments.length, affected_loans: impact.affectedLoans,
+      legacy_settlements: impact.keptLegacy.length, dependent_months: impact.dependentMonths,
+      locked: status?.status === "locked" };
+  }
+
   deleteMonth(
     db: DatabaseSync,
     month: string,
-    expectedRevision: number
+    expectedRevision: number,
+    expectedDebtImpact?: number
   ): Record<string, number> {
+    if (!isMonth(month)) throw new RepositoryValidationError({ code: "month.invalid", params: { month } });
     if (this.context.monthStatus(db, month)?.status === "locked") {
       throw new RepositoryValidationError({ code: "month.locked", params: { month } });
     }
     this.context.checkMonthRevision(db, month, expectedRevision);
-    if (db.prepare(`SELECT 1 FROM debt_manager d JOIN debt_repayments p ON p.debt_id=d.id
-      JOIN statement_imports s ON s.id=d.import_id
-      WHERE s.month=? AND substr(p.date,1,7)<>? LIMIT 1`).get(month, month)) {
-      throw new RepositoryValidationError({ code: "statement.loan_has_later_movements" });
+    const debtImpact = this.monthDebtDeletionImpact(db, month);
+    if (debtImpact.dependentMonths.length) {
+      throw new RepositoryValidationError({ code: "month.debt_dependency",
+        params: { months: debtImpact.dependentMonths.join("、") } });
+    }
+    if (expectedDebtImpact !== undefined && expectedDebtImpact !== debtImpact.revision) {
+      throw new RevisionConflictError(expectedDebtImpact, debtImpact.revision);
     }
     let exists = Boolean(this.context.monthStatus(db, month));
     const deleted: Record<string, number> = {};
@@ -85,9 +139,16 @@ export class MonthWriteRepository {
       deleted[table] = Number(result.changes);
     }
     if (!exists) throw new RepositoryValidationError({ code: "month.not_found", params: { month } });
-    db.prepare("DELETE FROM debt_repayments WHERE import_id IN (SELECT id FROM statement_imports WHERE month=?)").run(month);
-    db.prepare("DELETE FROM debt_manager WHERE import_id IN (SELECT id FROM statement_imports WHERE month=?)").run(month);
-    db.prepare("DELETE FROM statement_imports WHERE month=?").run(month);
+    const eraseRepayment = db.prepare("DELETE FROM debt_repayments WHERE id=?");
+    const eraseLoan = db.prepare("DELETE FROM debt_manager WHERE id=?");
+    const clearLegacy = db.prepare("UPDATE debt_manager SET is_paid=0, paid_date=NULL WHERE id=?");
+    for (const repayment of debtImpact.repayments) eraseRepayment.run(Number(repayment.id));
+    for (const loan of debtImpact.keptLegacy) clearLegacy.run(Number(loan.id));
+    for (const loan of debtImpact.loans) eraseLoan.run(Number(loan.id));
+    deleted.debt_repayments = debtImpact.repayments.length;
+    deleted.debt_manager = debtImpact.loans.length;
+    deleted.legacy_settlements = debtImpact.keptLegacy.length;
+    deleted.statement_imports = Number(db.prepare("DELETE FROM statement_imports WHERE month=?").run(month).changes);
     deleted.month_status = Number(
       db.prepare("DELETE FROM month_status WHERE month=?").run(month).changes
     );

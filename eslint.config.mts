@@ -6,6 +6,7 @@ export default defineConfig(
   globalIgnores([
     "node_modules",
     "build",
+    "**/.var/**",
     "dist",
     "package.json",
     "package-lock.json",

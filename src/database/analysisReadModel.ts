@@ -10,6 +10,7 @@ import type {
   SpendingComparison,
   AnnualCostAudit,
   AnnualOverview,
+  LedgerReportData,
   MonthlyCalculation,
   RecurringExpenseSummary
 } from "../types/analysis";
@@ -37,6 +38,7 @@ import {
 } from "../domain/calculator";
 import { normalizeProductKey } from "../domain/rules";
 import {
+  isMonth,
   monthEnd,
   previousMonth,
   shiftMonth
@@ -47,6 +49,7 @@ import {
   sampleMonths
 } from "../domain/readWindows";
 import { roundHalfEven, sum } from "../domain/money";
+import { transactionWindowPredicate } from "./readWindowSql";
 import type { AnalysisRuntimeSettings } from "../types/settings";
 import { RepositoryValidationError, type Row, rows, text, fixedAssetFromRow, transactionFromRow } from "./repositoryPrimitives";
 
@@ -67,6 +70,29 @@ export class AnalysisReadModel {
 
   updateRuntimeSettings(settings: AnalysisRuntimeSettings): void {
     this.context.reconciliationTolerance = settings.reconciliationTolerance;
+  }
+
+  ledgerReport(db: DatabaseSync, period: string): LedgerReportData {
+    const annual = /^\d{4}$/.test(period);
+    if (!annual && !isMonth(period)) {
+      throw new RepositoryValidationError({ code: "month.invalid", params: { month: period } });
+    }
+    const startMonth = annual ? `${period}-01` : period;
+    const endMonth = annual ? `${period}-12` : period;
+    const recordedMonths = this.context.savedMonths(db)
+      .filter((month) => month >= startMonth && month <= endMonth);
+    const bounds = transactionWindowPredicate(createMonthReadWindow("analysis", startMonth, endMonth));
+    const transactions = rows(db.prepare(`
+      SELECT t.id,t.transaction_date,t.type,t.category_key,COALESCE(d.name,t.category) AS category,
+             t.counterparty,t.product,t.amount,t.unified_product_name
+      FROM month_status m JOIN transactions t ON t.month=m.month
+      LEFT JOIN category_definitions d ON d.category_key=t.category_key
+      WHERE m.status IN ('saved','locked')
+        AND ${bounds.sql}
+        AND t.type IN ('收入','支出','代付')
+      ORDER BY t.transaction_date DESC,t.id DESC
+    `).all(...bounds.parameters)).map(transactionFromRow);
+    return { recordedMonths, transactions };
   }
 
   private transactionsByMonth(

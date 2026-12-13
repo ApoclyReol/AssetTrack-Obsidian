@@ -1,3 +1,4 @@
+import type { HistoryGroupBy } from "../../types/rules";
 import type {
   CategoryDefinition
 } from "../../types/configuration";
@@ -7,8 +8,8 @@ import type { HistoryFilters } from "./ruleHistoryTypes";
 
 export interface RuleHistoryFiltersProps {
   categories: CategoryDefinition[];
-  groupBy?: "product" | "counterparty";
-  onGroupBy?: (groupBy: "product" | "counterparty") => void;
+  groupBy?: HistoryGroupBy;
+  onGroupBy?: (groupBy: HistoryGroupBy) => void;
   filters: HistoryFilters;
   overview: boolean;
   hideIssueFilter: boolean;
@@ -30,6 +31,7 @@ export function RuleHistoryFilters({
   onUpdate,
   onReset
 }: RuleHistoryFiltersProps) {
+  const projectSearch = overview && groupBy === "project";
   return <div className="asset-track-rule-history-filters">
     <div className="asset-track-rule-history-filter-heading">
       <div className="asset-track-rule-history-filter-heading-main">
@@ -37,14 +39,14 @@ export function RuleHistoryFilters({
           ? t("筛选", "Filter")
           : t("默认显示商品-分类冲突", "Item-category conflicts are shown by default")}</strong>
         {overview && <div className="asset-track-overview-dimension-tabs" role="tablist" aria-label={t("统计口径", "Overview dimension")}>
-          {(["product", "counterparty"] as const).map((value) => <button
+          {(["product", "project", "counterparty"] as const).map((value) => <button
             key={value}
             type="button"
             role="tab"
             aria-selected={groupBy === value}
             className={groupBy === value ? "is-active" : ""}
             onClick={() => onGroupBy?.(value)}
-          >{value === "product" ? t("按商品", "By item") : t("按交易对手", "By counterparty")}</button>)}
+          >{value === "product" ? t("按原商品", "By original item") : value === "project" ? t("按项目", "By project") : t("按交易对手", "By counterparty")}</button>)}
         </div>}
       </div>
       {!overview && <span>{t("筛选条件变化后会自动刷新统计。", "Statistics refresh automatically when filters change.")}</span>}
@@ -75,8 +77,8 @@ export function RuleHistoryFilters({
           {categories.map((category) => <option key={category.category_key} value={category.category_key}>{category.name}</option>)}
         </select>
       </label>
-      <label className="asset-track-rule-history-filter-search">{t("商品搜索", "Item search")}
-        <input placeholder={t("搜索商品名", "Search item name")} value={filters.product_search} onChange={(event) => onUpdate({ product_search: event.target.value })} />
+      <label className="asset-track-rule-history-filter-search">{projectSearch ? t("项目／原商品搜索", "Project or item search") : t("商品搜索", "Item search")}
+        <input placeholder={projectSearch ? t("搜索项目名或原商品", "Search project or item name") : t("搜索商品名", "Search item name")} value={filters.product_search} onChange={(event) => onUpdate({ product_search: event.target.value })} />
       </label>
       {overview && <label className="asset-track-rule-history-filter-search">{t("交易对手搜索", "Counterparty search")}
         <input placeholder={t("搜索交易对手", "Search counterparty")} value={filters.counterparty_search ?? ""} onChange={(event) => onUpdate({ counterparty_search: event.target.value })} />

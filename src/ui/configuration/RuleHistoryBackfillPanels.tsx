@@ -53,6 +53,9 @@ export function CategoryHistoryMigrationPanel({
   onPreview,
   onApply
 }: CategoryHistoryMigrationPanelProps) {
+  if (!groups.length) return <p className="asset-track-rule-history-empty" role="status">
+    {t("该分类没有可迁移的历史商品。", "This category has no historical items to migrate.")}
+  </p>;
   const selectedGroupCount = groups.filter((group) => categoryGroupSelected(group)).length;
 
   return <div className="asset-track-rule-history-category-migration">
@@ -65,7 +68,7 @@ export function CategoryHistoryMigrationPanel({
       </span>
     </div>
     <div className="asset-track-table-scroll asset-track-history-category-scroll">
-      {groups.length === 0 ? <p className="asset-track-rule-history-empty">{t("该分类没有可迁移的历史商品。", "This category has no historical items to migrate.")}</p> : <table className="asset-track-history-category-table"><thead><tr>
+      <table className="asset-track-history-category-table"><thead><tr>
         <StaticTableHeader label={t("选择", "Select")} className="asset-track-checkbox-heading" />
         <th scope="col" className="asset-track-date-column"><HistorySortButton field="last_date" label={t("最近日期", "Latest date")} sort={sort} onSort={onSort} /></th>
         <th scope="col"><HistorySortButton field="product" label={t("商品", "Item")} sort={sort} onSort={onSort} /></th>
@@ -86,7 +89,7 @@ export function CategoryHistoryMigrationPanel({
         <td title={group.variants.join("、")}>{group.product || t("（空商品）", "(empty item)")}</td>
         <td>{group.counterparties.join("、") || t("（空）", "(empty)")}</td>
         <td className="asset-track-count-cell">{group.occurrences}</td><td className="asset-track-count-cell">{group.months_count}</td><td className="asset-track-amount-cell">{money(group.total_amount, group.transaction_type)}</td>
-      </tr>)}</tbody></table>}
+      </tr>)}</tbody></table>
     </div>
     <div className="asset-track-backfill-actions asset-track-rule-history-target">
       <label>{t("选中商品的目标分类", "Target category for selected items")}
@@ -96,7 +99,7 @@ export function CategoryHistoryMigrationPanel({
         </select>
       </label>
       <span className="asset-track-selected-count" role="status">{t(`已选择 ${selectedIds.size} 条流水`, `${selectedIds.size} transactions selected`)}</span>
-      <button type="button" className="mod-cta" disabled={loading} onClick={onPreview}>{t("生成迁移预览", "Preview migration")}</button>
+      <button type="button" className="mod-cta" disabled={loading || !selectedIds.size || !targetCategoryKey} onClick={onPreview}>{t("生成迁移预览", "Preview migration")}</button>
     </div>
     {preview && <div className="asset-track-backfill-preview" role="status">
       <strong>{t("迁移预览", "Migration preview")}</strong>
@@ -117,7 +120,7 @@ export interface ProductHistoryDetailPanelProps {
   targetCategories: CategoryDefinition[];
   preview: CategoryBackfillPreview | null;
   loading: boolean;
-  onClose: () => void;
+  onClose?: () => void;
   onBack: () => void;
   onToggleAllVisible: () => void;
   onToggleSelected: (id: number) => void;
@@ -156,7 +159,7 @@ export function ProductHistoryDetailPanel({
           ? t("当前规则存在冲突，请先处理规则后再修改历史分类。", "These rules conflict. Resolve them before editing historical categories.")
           : t("请选择需要修改分类的流水，再指定目标分类。", "Select transactions whose category should change, then choose the target category.")}</p>
       </div>
-      <button type="button" onClick={detailOnly ? onClose : onBack}>{detailOnly ? t("关闭", "Close") : t(`返回${groupLabel}列表`, `Back to ${groupLabel.toLocaleLowerCase()} list`)}</button>
+      {(!detailOnly || onClose) && <button type="button" onClick={detailOnly ? onClose : onBack}>{detailOnly ? t("关闭", "Close") : t(`返回${groupLabel}列表`, `Back to ${groupLabel.toLocaleLowerCase()} list`)}</button>}
     </div>
     <div className="asset-track-rule-history-selection-actions">
       <button type="button" disabled={loading || !detailRows.length} onClick={onToggleAllVisible}>
@@ -185,8 +188,15 @@ export function ProductHistoryDetailPanel({
           {targetCategories.map((category) => <option key={category.category_key} value={category.category_key}>{category.name}</option>)}
         </select>
       </label>
-      <button type="button" className="mod-cta" disabled={loading || selectedGroup.rule_status === "冲突"} onClick={onPreview}>{t("修改分类", "Edit category")}</button>
-      {preview && <button type="button" className="mod-warning" disabled={loading} onClick={onApply}>{t(`确认修改 ${preview.transaction_count} 条`, `Confirm ${preview.transaction_count} edits`)}</button>}
+      <button type="button" className="mod-cta"
+        disabled={loading || selectedGroup.rule_status === "冲突" || !selectedIds.size || !targetCategoryKey} onClick={onPreview}>
+        {t("预览分类修改", "Preview category changes")}
+      </button>
     </div>
+    {preview && <div className="asset-track-backfill-preview" role="status">
+      <p>{t(`将 ${preview.transaction_count} 条流水改为「${preview.target_category}」，涉及 ${preview.month_count} 个月份。`,
+        `Change ${preview.transaction_count} transactions to “${preview.target_category}” across ${preview.month_count} months.`)}</p>
+      <button type="button" className="mod-warning" disabled={loading} onClick={onApply}>{t(`确认修改 ${preview.transaction_count} 条`, `Confirm ${preview.transaction_count} edits`)}</button>
+    </div>}
   </div>;
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { businessLabel, t } from "../../i18n";
 import { money } from "../../domain/moneyFormat";
-import type { DebtEdit, DebtRecord } from "../../types/month";
+import type { DebtEdit, DebtRecord, DebtRepayment } from "../../types/month";
 import { LedgerAmountField, LedgerDateField, LedgerForm, ledgerDate } from "./LedgerRecordModal";
 
 export function outstanding(row: DebtRecord): number {
@@ -55,5 +55,28 @@ export function DebtSettlementForm({ month, row, onEdit, onClose }: {
     <LedgerDateField month={month} date={date} min={row.start_date} onChange={setDate} />
     <LedgerAmountField amount={amount} max={outstanding(row)} onChange={setAmount} />
     <small className="asset-track-ledger-wide">{t(`可修改金额，记录部分${label}。`, "Change the amount to record a partial settlement.")}</small>
+  </LedgerForm>;
+}
+
+
+export function DebtRepaymentEditForm({ month, row, repayment, onEdit, onClose }: {
+  month: string; row: DebtRecord & { id: number }; repayment: DebtRepayment;
+  onEdit: (edit: DebtEdit) => Promise<void>; onClose: () => void;
+}) {
+  const [date, setDate] = useState(repayment.date);
+  const [amount, setAmount] = useState(String(repayment.amount));
+  const remove = () => onEdit({ action: "delete-settlement", id: row.id, repayment_id: repayment.id });
+  return <LedgerForm onClose={onClose} saveText={t("保存更正", "Save correction")}
+    remove={remove} deleteText={t("撤销这笔还款", "Remove this settlement")}
+    deleteMessage={t(
+      "确认撤销这笔偿还或收回？系统会重新计算借款余额，原账单文件不变。",
+      "Remove this settlement? The loan balance will be recalculated. The source statement file will not change."
+    )}
+    onSave={() => onEdit({ action: "edit-settlement", id: row.id, repayment_id: repayment.id, date, amount: Number(amount) })}>
+    <p className="asset-track-ledger-wide">{row.counterparty} · {row.description}</p>
+    <LedgerDateField month={month} date={date} min={row.start_date} onChange={setDate} />
+    <LedgerAmountField amount={amount} onChange={setAmount} />
+    {repayment.import_id !== undefined &&
+      <small className="asset-track-ledger-wide">{t("仅更正台账记录，保留原账单。", "Corrects the ledger entry without altering the source statement.")}</small>}
   </LedgerForm>;
 }

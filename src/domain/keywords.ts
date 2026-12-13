@@ -175,3 +175,40 @@ export function convertLegacyKeyword(value: string): string {
   const [product = "", counterparty = ""] = value.split(/[｜|]/u);
   return composeKeyword(product, counterparty);
 }
+
+/** Rename whole terms only, preserving scopes, operators and grouping. */
+export function keywordRenameImpact(
+  input: string,
+  scope: "product" | "counterparty",
+  names: readonly string[],
+  target: string
+): { replacement: string | null; shared: boolean } | null {
+  const normalizedTarget = folded(target);
+  const sources = [...new Set(names.map(folded).filter(name => name && name !== normalizedTarget))];
+  if (!sources.length || !normalizedTarget) return null;
+  let tree: Expression;
+  try {
+    tree = parse(input);
+  } catch (error) {
+    if (error instanceof KeywordSyntaxError) return null;
+    throw error;
+  }
+  let exact = false;
+  let partial = false;
+  let shared = false;
+  function transform(node: Expression): Expression {
+    if (node.kind !== "word") return { ...node, parts: node.parts.map(transform) };
+    const { word } = node;
+    if (word.scope && word.scope !== scope) return node;
+    if (sources.includes(word.value)) {
+      exact = true;
+      shared ||= !word.scope;
+      return { kind: "word", word: { ...word, value: normalizedTarget } };
+    }
+    if (sources.some(name => name.includes(word.value) || word.value.includes(name))) partial = true;
+    return node;
+  }
+  const transformed = transform(tree);
+  if (!exact && !partial) return null;
+  return { replacement: partial ? null : format(transformed), shared };
+}

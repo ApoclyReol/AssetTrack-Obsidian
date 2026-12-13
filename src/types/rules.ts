@@ -96,8 +96,11 @@ export interface HistoricalRuleSuggestion {
   last_month: string;
 }
 
+export type HistoryGroupBy = "product" | "counterparty" | "project";
+
 export interface HistoricalProductStat {
-  group_by?: "product" | "counterparty";
+  group_by?: HistoryGroupBy;
+  related_items?: Array<{ key: string; name: string; count: number }>;
   transaction_type: RuleTransactionType;
   product_key: string;
   product: string;

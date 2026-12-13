@@ -135,7 +135,7 @@ export function TransactionLedger({ rows, categories, tags, tab, onTabChange, dr
             ["type", t("类型", "Type")], ["label", t("项目", "Project")], ["count", t("出现次数", "Occurrences")],
             ["amount", t("总金额", "Total amount")], ["category", t("分类", "Category")]
           ].map(([field, label]) => <th scope="col" key={field}
-            className={field === "count" || field === "amount" ? "asset-track-ledger-number" : undefined}>
+            className={field === "amount" ? "asset-track-ledger-number" : undefined}>
             <SortButton field={field} label={label} sort={summarySort} onSort={setSummarySort} />
           </th>)}
           {actionsHeader}
@@ -157,7 +157,7 @@ export function TransactionLedger({ rows, categories, tags, tab, onTabChange, dr
                 <LedgerInlineField value={name} label={t(`项目 ${name}`, `Project ${name}`)} disabled={editingBlocked}
                   required onSave={saveProject ? value => saveProject("project", value) : undefined} />
               </td>
-              <td className="asset-track-ledger-number">
+              <td className="asset-track-ledger-count">
                 {group.count}{fullCount > group.count && <small className="asset-track-ledger-full-count">
                   {t(` / 共 ${fullCount} 笔`, ` / ${fullCount} total`)}
                 </small>}

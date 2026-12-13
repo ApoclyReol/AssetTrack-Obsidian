@@ -12,6 +12,7 @@ import { Notice, type App } from "obsidian";
 import type {
   DebtEdit,
   FixedAsset,
+  MonthDeletionPreview,
   MonthSection,
   RuleApplicationResult
 } from "../types/month";
@@ -105,6 +106,8 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
 }, ref) {
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletionPreview, setDeletionPreview] = useState<MonthDeletionPreview | null>(null);
+  const deletePreviewPending = useRef(false);
   const session = useMonthEditorSession({
     api,
     month,
@@ -116,6 +119,7 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     onSaved,
     onReloaded: () => {
       setShowDeleteConfirm(false);
+      setDeletionPreview(null);
       setDeleteConfirm("");
     }
   });
@@ -421,8 +425,11 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     return saved;
   };
 
-  const deleteMonth = async () => {
-    if (!emptyMonth && deleteConfirm !== month) {
+  const deleteMonth = async (preview = deletionPreview) => {
+    if (!preview || preview.locked || preview.dependent_months.length) return;
+    const requiresConfirmation = !emptyMonth || draft.fixed_assets.length > 0 || Boolean(draft.statement_files?.length)
+      || preview.loans + preview.repayments + preview.legacy_settlements > 0;
+    if (requiresConfirmation && deleteConfirm !== month) {
       const message = t("确认月份不匹配，未删除。", "The confirmation month did not match. Nothing was deleted.");
       new Notice(message);
       setState({ kind: "error", message });
@@ -430,13 +437,14 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
     }
     setState({ kind: "pending", message: t(`正在删除 ${month}…`, `Deleting ${month}…`) });
     try {
-      await api.deleteMonth(month, draft.revision);
+      await api.deleteMonth(month, draft.revision, preview.debt_impact_revision);
       const remaining = months.filter((item) => item !== month).sort();
       const next = remaining.filter((item) => item < month).at(-1) ?? remaining.at(0) ?? "";
       onSessionChange(null);
       dirtySectionsRef.current = [];
       await onDeleted(next);
       setShowDeleteConfirm(false);
+      setDeletionPreview(null);
       setDeleteConfirm("");
       new Notice(t(`${month} 已删除`, `${month} deleted`));
     } catch (error) {
@@ -447,11 +455,39 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
   };
 
   const requestDelete = () => {
-    if (emptyMonth) {
-      void deleteMonth();
+    if (deletePreviewPending.current || state.kind === "pending") return;
+    if (showDeleteConfirm) {
+      setShowDeleteConfirm(false);
+      setDeletionPreview(null);
+      setDeleteConfirm("");
       return;
     }
-    setShowDeleteConfirm((visible) => !visible);
+    deletePreviewPending.current = true;
+    setState({ kind: "pending", message: t("正在检查删除影响…", "Checking deletion impact…") });
+    void (async () => {
+      try {
+        const preview = await api.previewMonthDeletion(month);
+        if (preview.revision !== draft.revision) {
+          setState({ kind: "error", message: t("本月已被修改，请重载后再删除。", "This month has changed. Reload before deleting.") });
+          return;
+        }
+        const noDebtImpact = preview.loans + preview.repayments + preview.legacy_settlements === 0;
+        if (emptyMonth && !draft.fixed_assets.length && !draft.statement_files?.length
+          && noDebtImpact && !preview.locked && !preview.dependent_months.length) {
+          await deleteMonth(preview);
+          return;
+        }
+        setDeletionPreview(preview);
+        setShowDeleteConfirm(true);
+        setState({ kind: "idle" });
+      } catch (error) {
+        const message = messageFor(error);
+        new Notice(message);
+        setState({ kind: "error", message });
+      } finally {
+        deletePreviewPending.current = false;
+      }
+    })();
   };
 
   actionRef.current = {
@@ -531,7 +567,7 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
         statusBar={sectionStatus}
         businessTabs={activeSection === "transactions"
           ? <TransactionBusinessTabs tab={businessTab} onChange={setBusinessTab} /> : undefined}
-        emptyMonth={emptyMonth}
+        deletionPreview={deletionPreview}
         deleteConfirm={deleteConfirm}
         showDeleteConfirm={showDeleteConfirm}
         onOpenImport={openImport}
@@ -542,10 +578,11 @@ export const MonthEditor = forwardRef<MonthEditorHandle, {
         onSave={async () => { await saveAndClearStatementReceipt(); }}
         onLoad={load}
         onRequestDelete={requestDelete}
-        onDelete={deleteMonth}
+        onDelete={() => deleteMonth()}
         onDeleteConfirmChange={setDeleteConfirm}
         onCancelDelete={() => {
           setShowDeleteConfirm(false);
+          setDeletionPreview(null);
           setDeleteConfirm("");
         }}
       />

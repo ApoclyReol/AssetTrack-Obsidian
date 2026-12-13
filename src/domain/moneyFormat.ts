@@ -16,8 +16,8 @@ export function configureMoneyFormat(options: MoneyFormatOptions): void {
   currentOptions = options;
 }
 
-export function money(value: unknown, direction: MoneyDirection = "neutral"): string {
-  return formatMoney(value, currentOptions, direction);
+export function money(value: unknown, direction: MoneyDirection = "neutral", digits = 1): string {
+  return formatMoney(value, currentOptions, direction, digits);
 }
 
 export type MoneyDirection =
@@ -38,22 +38,23 @@ export function signedMoneyValue(value: number, direction: MoneyDirection): numb
 export function formatMoney(
   value: unknown,
   options: MoneyFormatOptions,
-  direction: MoneyDirection = "neutral"
+  direction: MoneyDirection = "neutral",
+  digits = 1
 ): string {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return "—";
   const displayValue = direction === "neutral"
     ? parsed
     : signedMoneyValue(parsed, direction);
-  const normalizedDisplayValue = Math.abs(displayValue) < 0.05
+  const normalizedDisplayValue = Math.abs(displayValue) < 0.5 * 10 ** -digits
     ? 0
     : displayValue;
   return new Intl.NumberFormat(options.locale, {
     style: "currency",
     currency: options.currency,
     currencySign: options.currencyFormat,
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
   }).format(normalizedDisplayValue);
 }
 

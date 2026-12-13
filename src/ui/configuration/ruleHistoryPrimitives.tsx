@@ -1,3 +1,4 @@
+import type { HistoryGroupBy } from "../../types/rules";
 import type {
   HistoricalProductStat
 } from "../../types/rules";
@@ -8,13 +9,14 @@ import type {
 import { AssetTrackError } from "../../application/errors";
 import { displayError, t } from "../../i18n";
 import { scalarText } from "../../domain/text";
+import { SortHeaderText } from "../TablePrimitives";
 import type { HistoryFilters, HistorySort } from "./ruleHistoryTypes";
 
 export function queryFromFilters(
   filters: HistoryFilters,
-  groupBy: "product" | "counterparty" = "product"
+  groupBy: HistoryGroupBy = "product"
 ): ProductHistoryQuery {
-  const query: ProductHistoryQuery = groupBy === "counterparty" ? { group_by: groupBy } : {};
+  const query: ProductHistoryQuery = groupBy === "product" ? {} : { group_by: groupBy };
   if (filters.transaction_type) query.transaction_type = filters.transaction_type;
   if (filters.category_key) query.category_key = filters.category_key;
   if (filters.issue_filter) query.issue_filter = filters.issue_filter;
@@ -164,7 +166,7 @@ export function HistorySortButton({
   onSort: (next: HistorySort) => void;
 }) {
   const active = sort.key === field;
-  const mark = active ? (sort.direction === "asc" ? " ↑" : " ↓") : "";
+  const mark = active ? (sort.direction === "asc" ? "↑" : "↓") : undefined;
   return <button
     type="button"
     className="asset-track-sort"
@@ -174,5 +176,5 @@ export function HistorySortButton({
       key: field,
       direction: active && sort.direction === "asc" ? "desc" : "asc"
     })}
-  >{label}{mark}</button>;
+  ><SortHeaderText label={label} mark={mark} /></button>;
 }

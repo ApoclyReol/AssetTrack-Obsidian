@@ -25,6 +25,24 @@ export interface AnnualFixedAsset extends FixedAsset {
   first_disposed_month?: string;
 }
 
+export interface DebtRepayment {
+  id: number;
+  date: string;
+  amount: number;
+  import_id?: number;
+}
+
+export interface MonthDeletionPreview {
+  revision: number;
+  debt_impact_revision: number;
+  loans: number;
+  repayments: number;
+  affected_loans: number;
+  legacy_settlements: number;
+  dependent_months: string[];
+  locked: boolean;
+}
+
 export interface DebtRecord {
   id?: number;
   description: string;
@@ -34,14 +52,18 @@ export interface DebtRecord {
   is_paid: boolean;
   paid_date?: string | null;
   remaining_amount?: number;
-  repayments?: Array<{ date: string; amount: number }>;
+  repayments?: DebtRepayment[];
   has_repayments?: boolean;
+  legacy_settlement?: boolean;
 }
 
 export type DebtEdit =
   | { action: "save"; id?: number; type: "借入" | "借出"; date: string; amount: number; counterparty: string; description: string }
   | { action: "settle"; id: number; date: string; amount: number }
-  | { action: "delete"; id: number };
+  | { action: "delete"; id: number }
+  | { action: "clear-legacy-settlement"; id: number }
+  | { action: "edit-settlement"; id: number; repayment_id: number; date: string; amount: number }
+  | { action: "delete-settlement"; id: number; repayment_id: number };
 
 export interface MonthWorkspace {
   month: string;

@@ -33,13 +33,13 @@ export function MonthEditorAssetsSection({ draft, disabled, onCashChange, onInve
         </div>
         <div className="asset-track-table-scroll asset-track-assets-table">
           <table aria-label={t("现金账户", "Cash accounts")}>
-            <thead><tr><th>{t("账户", "Account")}</th><th>{t("余额", "Balance")}</th><th>{t("操作", "Actions")}</th></tr></thead>
+            <thead><tr><th>{t("账户", "Account")}</th><th className="asset-track-balance-column">{t("余额", "Balance")}</th><th>{t("操作", "Actions")}</th></tr></thead>
             <tbody>{cash.map((row, index) => {
               const name = row.account ?? row.name ?? "";
               return <tr key={row.account_key}>
                 <td><input aria-label={t(`现金账户 ${index + 1} 名称`, `Cash account ${index + 1} name`)}
                   placeholder={t("账户名称", "Account name")} value={name} onChange={(event) => updateCash(index, { account: event.target.value })} /></td>
-                <td><NumberField label={t(`现金账户 ${index + 1} 余额`, `Cash account ${index + 1} balance`)}
+                <td className="asset-track-balance-column"><NumberField label={t(`现金账户 ${index + 1} 余额`, `Cash account ${index + 1} balance`)}
                   value={row.balance} onChange={(value) => updateCash(index, { balance: number(value) })} /></td>
                 <td><button type="button" onClick={() => onCashChange(cash.filter((_, item) => item !== index))}>{t("移除", "Remove")}</button></td>
               </tr>;
@@ -56,13 +56,13 @@ export function MonthEditorAssetsSection({ draft, disabled, onCashChange, onInve
         </div>
         <div className="asset-track-table-scroll asset-track-assets-table is-investment">
           <table aria-label={t("理财账户", "Investment accounts")}>
-            <thead><tr><th>{t("账户", "Account")}</th>{fields.map(([field, label]) => <th key={field}>{label}</th>)}
+            <thead><tr><th>{t("账户", "Account")}</th>{fields.map(([field, label]) => <th key={field} className="asset-track-balance-column">{label}</th>)}
               <th>{t("操作", "Actions")}</th></tr></thead>
             <tbody>{investments.map((row, index) => <tr key={row.account_key}>
               <td><input aria-label={t(`理财账户 ${index + 1} 名称`, `Investment account ${index + 1} name`)}
                 placeholder={t("账户名称", "Account name")} value={row.name ?? ""} onChange={(event) => updateInvestment(index, { name: event.target.value })} /></td>
               {fields.map(([field, label]) => (
-                <td key={field}><NumberField label={t(`理财账户 ${index + 1} ${label}`, `Investment account ${index + 1} · ${label}`)}
+                <td key={field} className="asset-track-balance-column"><NumberField label={t(`理财账户 ${index + 1} ${label}`, `Investment account ${index + 1} · ${label}`)}
                   value={row[field]} onChange={(value) => updateInvestment(index, { [field]: number(value) })} /></td>
               ))}
               <td><button type="button" onClick={() => onInvestmentChange(investments.filter((_, item) => item !== index))}>{t("移除", "Remove")}</button></td>

@@ -13,6 +13,7 @@ import type {
 import { ruleCategoryType } from "../domain/rules";
 import { transactionFromRow, RepositoryValidationError, RevisionConflictError, rows, text, type Row } from "./repositoryPrimitives";
 import type { HistoryWriteDependencies } from "./repositoryWriteContext";
+import { historyRuleRenameImpact, syncHistoryRenameRules } from "./historyRuleRename";
 
 export class HistoryWriteRepository {
   constructor(private readonly context: HistoryWriteDependencies) {}
@@ -29,7 +30,7 @@ export class HistoryWriteRepository {
     const placeholders = uniqueIds.map(() => "?").join(",");
     const selected = rows(db.prepare(`
       SELECT t.id,t.month,t.transaction_date,t.type,t.category_key,t.category,
-             t.counterparty,t.product,t.source,t.amount
+             t.counterparty,t.product,t.source,t.amount,t.unified_product_name
       FROM transactions t
       JOIN month_status m ON m.month=t.month AND m.status='saved'
       WHERE t.id IN (${placeholders}) AND t.type IN ('支出','收入','代付')
@@ -166,6 +167,7 @@ export class HistoryWriteRepository {
     return {
       transaction_ids: selected.map((row) => Number(row.id)),
       target_product: target,
+      rule_impact: historyRuleRenameImpact(db, selected, "product", target),
       transaction_count: selected.length,
       month_count: months.length,
       months,
@@ -202,6 +204,7 @@ export class HistoryWriteRepository {
       const actual = this.context.getRevision(month.month, db);
       if (actual !== expected) throw new RevisionConflictError(expected, actual);
     }
+    const updatedRuleCount = syncHistoryRenameRules(db, preview.rule_impact, request.sync_rules);
     const update = db.prepare("UPDATE transactions SET product=? WHERE id=?");
     let updated = 0;
     for (const row of selected) {
@@ -216,7 +219,7 @@ export class HistoryWriteRepository {
     for (const month of preview.months) {
       revisions[month.month] = this.context.touchMonth(db, month.month, month.revision);
     }
-    return { ...preview, updated_count: updated, revisions };
+    return { ...preview, updated_count: updated, updated_rule_count: updatedRuleCount, revisions };
   }
 
   private counterpartyRenamePreview(
@@ -246,6 +249,7 @@ export class HistoryWriteRepository {
     return {
       transaction_ids: selected.map((row) => Number(row.id)),
       target_counterparty: target,
+      rule_impact: historyRuleRenameImpact(db, selected, "counterparty", target),
       transaction_count: selected.length,
       month_count: months.length,
       months,
@@ -285,6 +289,7 @@ export class HistoryWriteRepository {
       const actual = this.context.getRevision(month.month, db);
       if (actual !== expected) throw new RevisionConflictError(expected, actual);
     }
+    const updatedRuleCount = syncHistoryRenameRules(db, preview.rule_impact, request.sync_rules);
     const update = db.prepare("UPDATE transactions SET counterparty=? WHERE id=?");
     let updated = 0;
     for (const row of selected) {
@@ -299,6 +304,6 @@ export class HistoryWriteRepository {
     for (const month of preview.months) {
       revisions[month.month] = this.context.touchMonth(db, month.month, month.revision);
     }
-    return { ...preview, updated_count: updated, revisions };
+    return { ...preview, updated_count: updated, updated_rule_count: updatedRuleCount, revisions };
   }
 }

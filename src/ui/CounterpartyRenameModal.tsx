@@ -14,6 +14,7 @@ import { AssetTrackError } from "../application/errors";
 import { displayError, t } from "../i18n";
 import { money } from "../domain/moneyFormat";
 import { StaticTableHeader } from "./TablePrimitives";
+import { HistoryRenameRuleImpact } from "./HistoryRenameRuleImpact";
 
 export type CounterpartyRenameGroup = Pick<HistoricalProductStat, "transaction_type" | "product_key" | "product">;
 
@@ -39,11 +40,12 @@ export function CounterpartyRenameContent({
   onSaved,
   onDataChanged,
   onClose
-}: Omit<CounterpartyRenameModalOptions, "app"> & { hostWindow: Window; onClose: () => void }) {
+}: Omit<CounterpartyRenameModalOptions, "app"> & { hostWindow: Window; onClose?: () => void }) {
   const [rows, setRows] = useState<ProductHistoryTransaction[] | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [targetCounterparty, setTargetCounterparty] = useState(group.product);
   const [preview, setPreview] = useState<CounterpartyRenamePreview | null>(null);
+  const [syncRules, setSyncRules] = useState(false);
   const [loading, setLoading] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -119,6 +121,7 @@ export function CounterpartyRenameContent({
         target_counterparty: targetCounterparty
       });
       if (sequence !== previewRequestSequence.current) return;
+      setSyncRules(false);
       setPreview(result);
       setMessage("");
     } catch (error) {
@@ -137,6 +140,7 @@ export function CounterpartyRenameContent({
       const result = await api.applyCounterpartyRename({
         transaction_ids: preview.transaction_ids,
         target_counterparty: preview.target_counterparty,
+        ...(syncRules && preview.rule_impact ? { sync_rules: { expected_revision: preview.rule_impact.revision } } : {}),
         expected_month_revisions: Object.fromEntries(
           preview.months.map((month) => [month.month, month.revision])
         ),
@@ -147,8 +151,10 @@ export function CounterpartyRenameContent({
       if (!mounted.current) return;
       onDataChanged();
       if (!mounted.current) return;
-      new Notice(t(`已修改 ${result.updated_count} 条流水中的交易对手名称。`, `Updated counterparty names in ${result.updated_count} transactions.`));
-      onClose();
+      new Notice(result.updated_rule_count
+        ? t(`已修改 ${result.updated_count} 条流水，同步更新 ${result.updated_rule_count} 条匹配规则。`, `Updated ${result.updated_count} transactions and ${result.updated_rule_count} matching rules.`)
+        : t(`已修改 ${result.updated_count} 条流水中的交易对手名称。`, `Updated counterparty names in ${result.updated_count} transactions.`));
+      onClose?.();
     } catch (error) {
       if (mounted.current && sequence === previewRequestSequence.current) setMessage(errorMessage(error));
     } finally {
@@ -184,13 +190,15 @@ export function CounterpartyRenameContent({
           <td className="asset-track-amount-cell">{money(row.amount, row.type)}</td>
         </tr>)}</tbody></table>}
     </div>
+    {preview?.rule_impact && <HistoryRenameRuleImpact impact={preview.rule_impact} checked={syncRules}
+      disabled={loading} onChange={setSyncRules} />}
     <div className="asset-track-product-rename-form">
       <label>{t("修改为交易对手名称", "Change to counterparty name")}
         <input value={targetCounterparty} disabled={loading} onChange={(event) => { previewRequestSequence.current += 1; setTargetCounterparty(event.target.value); setPreview(null); setLoading(false); }} />
       </label>
       <button type="button" className="mod-cta" disabled={loading || !selectedRows.length} onClick={() => void previewRename()}>{t("修改交易对手", "Edit counterparty")}</button>
       {preview && <button type="button" className="mod-warning" disabled={loading} onClick={() => void applyRename()}>{t(`确认修改 ${preview.transaction_count} 条`, `Confirm ${preview.transaction_count} edits`)}</button>}
-      <button type="button" disabled={loading} onClick={onClose}>{t("关闭", "Close")}</button>
+      {onClose && <button type="button" disabled={loading} onClick={onClose}>{t("关闭", "Close")}</button>}
     </div>
   </div>;
 }

@@ -5,6 +5,7 @@ import type {
 import type {
   HistoricalCategoryCount,
   HistoricalProductStat,
+  HistoryGroupBy,
   RuleMatchLevel,
   RuleTransactionType
 } from "../types/rules";
@@ -16,8 +17,8 @@ import type {
 import type {
   Transaction
 } from "../types/transactions";
-import { normalizeProductKey, RuleMatcher, ruleMatchLevel } from "../domain/rules";
-import { roundHalfEven } from "../domain/money";
+import { normalizeProductKey, RuleMatcher, ruleMatchLevel, ruleProjectNameKey } from "../domain/rules";
+import { roundHalfEven, sum } from "../domain/money";
 import {
   createDateReadWindow,
   createMonthReadWindow,
@@ -42,6 +43,20 @@ import {
 export interface ProductHistoryReadContext {
   categoryDefinitions(db: DatabaseSync): CategoryDefinition[];
   savedMonths(db: DatabaseSync): string[];
+}
+
+const groupField = { product: "product", counterparty: "counterparty", project: "unified_product_name" } as const;
+
+function historyNameKey(groupBy: HistoryGroupBy, value: unknown): string {
+  return groupBy === "project" ? ruleProjectNameKey(value) : normalizeProductKey(value);
+}
+
+function historyGroupType(row: Row, groupBy: HistoryGroupBy): RuleTransactionType {
+  return (groupBy === "project" && row.type === "代付" ? "支出" : text(row.type)) as RuleTransactionType;
+}
+
+function historyGroupKey(row: Row, groupBy: HistoryGroupBy): string {
+  return [historyGroupType(row, groupBy), historyNameKey(groupBy, row[groupField[groupBy]])].join("\u0000");
 }
 
 export class ProductHistoryReadModel {
@@ -74,10 +89,18 @@ export class ProductHistoryReadModel {
       conditions.push("t.transaction_date<=?");
       parameters.push(query.to_date);
     }
+    const groupBy = query.group_by ?? "product";
     const productSearch = scalarText(query.product_search).trim();
     if (productSearch) {
-      conditions.push("asset_track_normalize_match_key(COALESCE(t.product,'')) LIKE '%' || asset_track_normalize_match_key(?) || '%'");
-      parameters.push(productSearch);
+      const itemMatches = "asset_track_normalize_match_key(COALESCE(t.product,'')) LIKE '%' || asset_track_normalize_match_key(?) || '%'";
+      if (groupBy === "project") {
+        const projectMatches = "asset_track_normalize_match_key(COALESCE(t.unified_product_name,'')) LIKE '%' || asset_track_normalize_match_key(?) || '%'";
+        conditions.push(`(${itemMatches} OR ${projectMatches})`);
+        parameters.push(productSearch, productSearch);
+      } else {
+        conditions.push(itemMatches);
+        parameters.push(productSearch);
+      }
     }
     const counterpartySearch = scalarText(query.counterparty_search).trim();
     if (counterpartySearch) {
@@ -95,19 +118,19 @@ export class ProductHistoryReadModel {
     `).all(...parameters));
     const normalizedSearch = normalizeProductKey(productSearch);
     const normalizedCounterpartySearch = normalizeProductKey(counterpartySearch);
-    const groupBy = query.group_by ?? "product";
     return history.filter((row) => {
       if (query.transaction_type && text(row.type) !== query.transaction_type) return false;
       if (query.product_key !== undefined
-        && normalizeProductKey(groupBy === "counterparty" ? row.counterparty : row.product)
-          !== normalizeProductKey(query.product_key)) return false;
+        && historyNameKey(groupBy, row[groupField[groupBy]])
+          !== historyNameKey(groupBy, query.product_key)) return false;
       if (query.category_key !== undefined) {
         const key = text(row.category_key);
         if (query.category_key === null ? key : key !== query.category_key) return false;
       }
       if (query.from_date && text(row.transaction_date) < query.from_date) return false;
       if (query.to_date && text(row.transaction_date) > query.to_date) return false;
-      if (normalizedSearch && !normalizeProductKey(row.product).includes(normalizedSearch)) return false;
+      if (normalizedSearch && !normalizeProductKey(row.product).includes(normalizedSearch)
+        && (groupBy !== "project" || !normalizeProductKey(row.unified_product_name).includes(normalizedSearch))) return false;
       if (normalizedCounterpartySearch && !normalizeProductKey(row.counterparty).includes(normalizedCounterpartySearch)) return false;
       return true;
     });
@@ -155,7 +178,8 @@ export class ProductHistoryReadModel {
     ruleMatcher: RuleMatcher,
     ruleStatusById: Map<number, string>,
     categories: CategoryDefinition[],
-    groupBy: "product" | "counterparty"
+    groupBy: HistoryGroupBy,
+    includeRelated: boolean
   ): HistoricalProductStat {
     const ordered = [...group].sort((left, right) =>
       text(left.month).localeCompare(text(right.month))
@@ -169,7 +193,19 @@ export class ProductHistoryReadModel {
     const counterpartyVariants = this.frequency(group.map((row) => text(row.counterparty)))
       .map(([value]) => value)
       .filter(Boolean);
-    const variants = groupBy === "counterparty" ? counterpartyVariants : productVariants;
+    const variants = groupBy === "project"
+      ? this.frequency(group.map((row) => text(row.unified_product_name).trim())).map(([value]) => value).filter(Boolean)
+      : groupBy === "counterparty" ? counterpartyVariants : productVariants;
+    const relatedItems = new Map<string, NonNullable<HistoricalProductStat["related_items"]>[number]>();
+    if (includeRelated && groupBy !== "counterparty") {
+      for (const row of group) {
+        const name = text(groupBy === "project" ? row.product : row.unified_product_name).trim();
+        const key = historyNameKey(groupBy === "project" ? "product" : "project", name);
+        const item = relatedItems.get(key) ?? { key, name, count: 0 };
+        item.count += 1;
+        relatedItems.set(key, item);
+      }
+    }
     const counterparties = this.frequency(
       group.map((row) => text(row.counterparty)).filter(Boolean)
     ).map(([value]) => value);
@@ -238,7 +274,8 @@ export class ProductHistoryReadModel {
         : ruleIds.length
           ? "已覆盖"
           : "未创建";
-    const totalAmount = group.reduce((total, row) => total + Number(row.amount ?? 0), 0);
+    const totalAmount = sum(group.map((row) =>
+      Number(row.amount ?? 0) * (groupBy === "project" && row.type === "代付" ? -1 : 1)));
     const last = ordered.at(-1) ?? representative;
     const unmatchedCategoryCounts = this.historicalCategoryCounts(
       unmatchedRows,
@@ -256,7 +293,7 @@ export class ProductHistoryReadModel {
     ).map(([value]) => value).filter(Boolean);
     const suggestedProduct = groupBy === "product" ? unmatchedVariants[0] ?? "" : "";
     const suggestedCounterparty = groupBy === "counterparty" ? unmatchedVariants[0] ?? "" : "";
-    const ruleSuggestion = !hasRuleConflict
+    const ruleSuggestion = groupBy !== "project" && !hasRuleConflict
       && unmatchedOccurrences > 0
       && stableUnmatchedCategory
       && (groupBy === "product" ? suggestedProduct : suggestedCounterparty)
@@ -282,10 +319,11 @@ export class ProductHistoryReadModel {
       : undefined;
     return {
       group_by: groupBy,
-      transaction_type: text(representative.type) as RuleTransactionType,
-      product_key: normalizeProductKey(groupBy === "counterparty"
-        ? representative.counterparty
-        : representative.product),
+      transaction_type: historyGroupType(representative, groupBy),
+      product_key: historyNameKey(groupBy, representative[groupField[groupBy]]),
+      ...(includeRelated && groupBy !== "counterparty" ? {
+        related_items: [...relatedItems.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name))
+      } : {}),
       product: variants[0] ?? "",
       counterparty: counterparties[0] ?? "",
       variants,
@@ -373,20 +411,13 @@ export class ProductHistoryReadModel {
       ? this.historyRows(db, {
           ...query,
           from_date: scope.from_date,
-          to_date: scope.to_date,
-          group_by: query.group_by,
-          product_key: query.product_key === undefined
-            ? undefined
-            : normalizeProductKey(query.product_key)
+          to_date: scope.to_date
         }, scope)
       : [];
     const ruleData = this.ruleReports.normalizedRuleRows(db, scope, history);
     const groups = new Map<string, Row[]>();
     for (const row of history) {
-      const key = [
-        text(row.type),
-        normalizeProductKey(groupBy === "counterparty" ? row.counterparty : row.product)
-      ].join("\u0000");
+      const key = historyGroupKey(row, groupBy);
       const group = groups.get(key) ?? [];
       group.push(row);
       groups.set(key, group);
@@ -397,7 +428,8 @@ export class ProductHistoryReadModel {
         ruleData.matcher,
         ruleData.statusById,
         categories,
-        groupBy
+        groupBy,
+        defaultWindowKind === "analysis"
       ))
       .filter((stat) =>
         (query.min_occurrences === undefined || stat.occurrences >= query.min_occurrences)
@@ -442,7 +474,7 @@ export class ProductHistoryReadModel {
       `${stat.transaction_type}\u0000${stat.product_key}`
     ));
     const detailRows = history
-      .filter((row) => allowedGroups.has(`${text(row.type)}\u0000${normalizeProductKey(groupBy === "counterparty" ? row.counterparty : row.product)}`))
+      .filter((row) => allowedGroups.has(historyGroupKey(row, groupBy)))
       .map((row) => {
       const transaction: Transaction = {
         id: Number(row.id),
@@ -469,6 +501,7 @@ export class ProductHistoryReadModel {
         category_active: categoryActive,
         counterparty: transaction.counterparty ?? "",
         product: transaction.product,
+        project_name: transaction.unified_product_name ?? "",
         amount: transaction.amount,
         rule_match: ruleMatch
       };

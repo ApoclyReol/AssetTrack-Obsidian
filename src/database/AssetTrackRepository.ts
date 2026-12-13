@@ -1,3 +1,5 @@
+import { applyProjectRename, previewProjectRename } from "./projectRename";
+import type { ProjectRenameQuery, ProjectRenameRequest } from "../types/projectRename";
 import { inheritMonthAssetAccounts, monthAssetAccountKeys } from "./monthAssetAccounts";
 import { writeStatement, type StatementImportInput } from "./statementImport";
 import { writeDebtEdit } from "./debtLedger";
@@ -18,7 +20,7 @@ import type {
   TaxonomyWorkspace
 } from "../types/configuration";
 import type {
-  AnnualOverview
+  AnnualOverview, LedgerReportData
 } from "../types/analysis";
 import type {
   CategoryBackfillPreview,
@@ -39,6 +41,7 @@ import type {
   DebtEdit,
   DebtRecord,
   FixedAsset,
+  MonthDeletionPreview,
   MonthSectionSaveRequest,
   MonthOverview,
   RuleApplicationResult,
@@ -421,9 +424,13 @@ export class AssetTrackRepository {
     return result;
   }
 
-  async deleteMonth(month: string, expectedRevision: number): Promise<Record<string, unknown>> {
+  previewMonthDeletion(month: string): MonthDeletionPreview {
+    return this.monthWrites.previewMonthDeletion(this.db(), month);
+  }
+
+  async deleteMonth(month: string, expectedRevision: number, expectedDebtImpact?: number): Promise<Record<string, unknown>> {
     const deletedRows = await this.manager.write((db) =>
-      this.monthWrites.deleteMonth(db, month, expectedRevision)
+      this.monthWrites.deleteMonth(db, month, expectedRevision, expectedDebtImpact)
     );
     this.monthsCache = null;
     return { deleted: true, month, deleted_rows: deletedRows, months: this.getMonths() };
@@ -1283,11 +1290,14 @@ export class AssetTrackRepository {
     if (!isMonth(month)) throw new RepositoryValidationError({ code: "month.invalid", params: { month } });
     const start = `${month}-01`;
     const end = monthEnd(month);
-    const repayments = db.prepare("SELECT date,amount FROM debt_repayments WHERE debt_id=? AND date<=? ORDER BY date,id");
+    const repayments = db.prepare("SELECT id,date,amount,import_id FROM debt_repayments WHERE debt_id=? AND date<=? ORDER BY date,id");
     return rows(db.prepare(`SELECT d.*, EXISTS(SELECT 1 FROM debt_repayments p WHERE p.debt_id=d.id) AS has_repayments
       FROM debt_manager d WHERE start_date<=? ORDER BY start_date DESC,id`).all(end)).flatMap((row) => {
       const debt = this.debtRecordFromRow(row);
-      const movements = repayments.all(debt.id ?? 0, end).map((entry) => ({ date: text(entry.date), amount: Number(entry.amount) }));
+      const movements = repayments.all(debt.id ?? 0, end).map(entry => ({
+        id: Number(entry.id), date: text(entry.date), amount: Number(entry.amount),
+        ...(entry.import_id == null ? {} : { import_id: Number(entry.import_id) })
+      }));
       const legacyPaid = Boolean(debt.is_paid && debt.paid_date && debt.paid_date <= end);
       const remaining = legacyPaid ? 0 : Math.max(0, Math.round(Math.abs(debt.amount) * 100)
         - movements.reduce((total, entry) => total + Math.round(entry.amount * 100), 0)) / 100;
@@ -1295,7 +1305,7 @@ export class AssetTrackRepository {
         ? movements.at(-1)?.date ?? debt.paid_date : debt.paid_date;
       if (!remaining && debt.start_date < start && (!paidDate || paidDate < start)) return [];
       return [{ ...debt, remaining_amount: remaining, repayments: movements, paid_date: paidDate,
-        has_repayments: boolean(row.has_repayments) || debt.is_paid,
+        has_repayments: boolean(row.has_repayments) || debt.is_paid, legacy_settlement: legacyPaid,
         is_paid: viewState ? remaining === 0 : debt.is_paid }];
     });
   }
@@ -1363,6 +1373,10 @@ export class AssetTrackRepository {
       ),
       overview: this.analysis.draftMonthOverview(db, month, transactions, categories)
     };
+  }
+
+  ledgerReport(period: string): LedgerReportData {
+    return this.analysis.ledgerReport(this.db(), period);
   }
 
   monthOverview(month: string): MonthOverview {
@@ -1524,7 +1538,8 @@ export class AssetTrackRepository {
         after,
         "history-product-rename",
         { source_page: request.source_page ?? "配置/商品总览", actor: request.actor },
-        { target_product: result.target_product }
+        { target_product: result.target_product,
+          ...(result.updated_rule_count ? { synced_rules: result.rule_impact.affected.filter(rule => rule.replacement !== null) } : {}) }
       );
       this.operations.write(db, operation, operation.changes.map((change) => change.transaction_key ?? ""));
       return result;
@@ -1547,11 +1562,23 @@ export class AssetTrackRepository {
         after,
         "history-counterparty-rename",
         { source_page: request.source_page ?? "配置/商品总览", actor: request.actor },
-        { target_counterparty: result.target_counterparty }
+        { target_counterparty: result.target_counterparty,
+          ...(result.updated_rule_count ? { synced_rules: result.rule_impact.affected.filter(rule => rule.replacement !== null) } : {}) }
       );
       this.operations.write(db, operation, operation.changes.map((change) => change.transaction_key ?? ""));
       return result;
     });
+  }
+
+  previewProjectRename(query: ProjectRenameQuery) {
+    return previewProjectRename(this.db(), query);
+  }
+
+  async applyProjectRename(request: ProjectRenameRequest) {
+    return this.manager.write(db => applyProjectRename(db, request,
+      month => this.bumpMonthRevision(db, month),
+      operation => this.operations.write(db, operation, operation.changes.map(change => change.transaction_key ?? ""))
+    ));
   }
 
   ruleCandidates(

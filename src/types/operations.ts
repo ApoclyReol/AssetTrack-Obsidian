@@ -6,7 +6,8 @@ export type OperationKind =
   | "remove-taxonomy"
   | "history-category-backfill"
   | "history-product-rename"
-  | "history-counterparty-rename";
+  | "history-counterparty-rename"
+  | "history-project-rename";
 
 export interface OperationAuditContext {
   source_page: string;

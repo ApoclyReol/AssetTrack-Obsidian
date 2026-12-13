@@ -1,6 +1,7 @@
 import type {
   HistoricalCategoryCount,
   HistoricalProductStat,
+  HistoryGroupBy,
   RuleMatchExplanation,
   RuleTransactionType
 } from "./rules";
@@ -18,7 +19,7 @@ export type ProductHistoryIssueFilter =
 export interface ProductHistoryQuery {
   /** Use the complete saved history for an operation that changes historical rows. */
   read_scope?: "all";
-  group_by?: "product" | "counterparty";
+  group_by?: HistoryGroupBy;
   transaction_type?: RuleTransactionType;
   product_key?: string;
   category_key?: string | null;
@@ -31,7 +32,7 @@ export interface ProductHistoryQuery {
 }
 
 export interface ProductHistoryIndexResult {
-  group_by?: "product" | "counterparty";
+  group_by?: HistoryGroupBy;
   categories_revision: number;
   rules_revision: number;
   scope?: ReadWindow | null;
@@ -48,6 +49,7 @@ export interface ProductHistoryTransaction {
   category_active: boolean | null;
   counterparty: string;
   product: string;
+  project_name?: string;
   amount: number;
   rule_match: RuleMatchExplanation;
 }
@@ -82,10 +84,27 @@ export interface CategoryBackfillResult extends CategoryBackfillPreview {
   revisions: Record<string, number>;
 }
 
+export interface HistoryRuleRenameImpact {
+  revision: number;
+  affected: Array<{
+    id: number;
+    transaction_type: string;
+    category: string;
+    keyword: string;
+    replacement: string | null;
+    shared: boolean;
+  }>;
+  conflicts: Array<{
+    kind: "duplicate" | "same-condition" | "amount-overlap" | "match-tie";
+    rules: Array<{ id: number; keyword: string }>;
+  }>;
+}
+
 export interface ProductRenameRequest {
   transaction_ids: number[];
   target_product: string;
   expected_month_revisions: Record<string, number>;
+  sync_rules?: { expected_revision: number };
   source_page?: string;
   actor?: string;
 }
@@ -96,11 +115,13 @@ export interface ProductRenamePreview {
   transaction_count: number;
   month_count: number;
   months: Array<{ month: string; revision: number; count: number }>;
+  rule_impact: HistoryRuleRenameImpact;
   variants: Array<{ product: string; occurrences: number; months_count: number }>;
 }
 
 export interface ProductRenameResult extends ProductRenamePreview {
   updated_count: number;
+  updated_rule_count: number;
   revisions: Record<string, number>;
 }
 
@@ -108,6 +129,7 @@ export interface CounterpartyRenameRequest {
   transaction_ids: number[];
   target_counterparty: string;
   expected_month_revisions: Record<string, number>;
+  sync_rules?: { expected_revision: number };
   source_page?: string;
   actor?: string;
 }
@@ -118,10 +140,12 @@ export interface CounterpartyRenamePreview {
   transaction_count: number;
   month_count: number;
   months: Array<{ month: string; revision: number; count: number }>;
+  rule_impact: HistoryRuleRenameImpact;
   variants: Array<{ counterparty: string; occurrences: number; months_count: number }>;
 }
 
 export interface CounterpartyRenameResult extends CounterpartyRenamePreview {
   updated_count: number;
+  updated_rule_count: number;
   revisions: Record<string, number>;
 }

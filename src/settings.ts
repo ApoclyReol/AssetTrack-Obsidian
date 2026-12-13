@@ -6,18 +6,13 @@ import {
   Setting,
   type SettingDefinitionItem
 } from "obsidian";
-import {
-  DATABASE_NAME,
-  RECOMMENDED_WORKSPACE
-} from "./constants";
+import { RECOMMENDED_WORKSPACE } from "./constants";
+import type { DatabaseInspection } from "./database/DatabaseManager";
 import type AssetTrackPlugin from "./main";
 import type {
   AssetTrackSettings
 } from "./types/settings";
-import {
-  databaseVaultPath,
-  normalizeDataDirectory
-} from "./services/workspacePath";
+import { normalizeDataDirectory } from "./services/workspacePath";
 import {
   chooseBackupDirectory,
   chooseBackupFile
@@ -36,40 +31,84 @@ export const DEFAULT_SETTINGS: AssetTrackSettings = {
   reconciliationTolerance: 100
 };
 
+const COMMON_CURRENCIES = [
+  ["CNY", "人民币", "Chinese yuan"],
+  ["USD", "美元", "US dollar"],
+  ["EUR", "欧元", "Euro"],
+  ["JPY", "日元", "Japanese yen"],
+  ["HKD", "港元", "Hong Kong dollar"],
+  ["TWD", "新台币", "New Taiwan dollar"],
+  ["KRW", "韩元", "South Korean won"],
+  ["SGD", "新加坡元", "Singapore dollar"],
+  ["GBP", "英镑", "British pound"],
+  ["AUD", "澳元", "Australian dollar"],
+  ["CAD", "加拿大元", "Canadian dollar"],
+  ["NZD", "新西兰元", "New Zealand dollar"],
+  ["CHF", "瑞士法郎", "Swiss franc"],
+  ["THB", "泰铢", "Thai baht"],
+  ["MYR", "马来西亚林吉特", "Malaysian ringgit"],
+  ["IDR", "印度尼西亚卢比", "Indonesian rupiah"],
+  ["INR", "印度卢比", "Indian rupee"]
+] as const;
+
+function currencyOptions(current: string): Record<string, string> {
+  const options = Object.fromEntries(COMMON_CURRENCIES.map(([code, zh, en]) => [code, `${t(zh, en)} (${code})`]));
+  if (!Object.hasOwn(options, current) && isCurrencyCode(current)) {
+    options[current] = t(`${current}（当前币种）`, `${current} (current)`);
+  }
+  return options;
+}
+
 function message(error: unknown): string {
   return displayError(error);
 }
 
 export class AssetTrackSettingTab extends PluginSettingTab {
   private dataDirectoryDraft = "";
-  private dataDirectoryDraftDirty = false;
-  private directoryInspectionPath: string | null = null;
+  private changingDirectory = false;
+  private directoryInspection: DatabaseInspection | null = null;
   private directoryInspectionText = "";
   private inspectionSequence = 0;
   private databaseActionBusy = false;
+  private backupActionBusy = false;
 
   constructor(app: App, private readonly plugin: AssetTrackPlugin) {
     super(app, plugin);
-    this.dataDirectoryDraft = plugin.settings.dataDirectory;
   }
 
   getSettingDefinitions(): SettingDefinitionItem[] {
     return [
       {
         type: "group",
-        heading: t("数据库存储", "Database storage"),
-        cls: "asset-track-settings",
+        heading: t("数据存储", "Data storage"),
+        cls: "asset-track-settings asset-track-settings-compact",
         items: [
           {
-            name: t("数据安全提示", "Data safety notice"),
-            searchable: false,
-            render: (setting) => {
-              setting.setClass("asset-track-settings-warning");
-              setting.setDesc(t(
-                "本地数据库是唯一事实源。数据库若位于同步目录，请勿在多台设备并发写入。",
-                "The local database is the single source of truth. If it is stored in a synced directory, do not write to it concurrently from multiple devices."
-              ));
+            name: t("账本目录", "Ledger folder"),
+            render: (setting) => this.renderDirectorySummary(setting)
+          },
+          {
+            name: t("目标目录", "Destination folder"),
+            visible: () => this.changingDirectory || !this.plugin.isDatabaseReady(),
+            control: {
+              type: "folder",
+              key: "dataDirectoryDraft",
+              placeholder: RECOMMENDED_WORKSPACE,
+              includeRoot: false,
+              validate: (value: string) => this.validateDataDirectory(value)
             }
+          },
+          {
+            name: t("更改账本目录", "Change ledger folder"),
+            searchable: false,
+            visible: () => Boolean(this.dataDirectoryDraft) && (this.changingDirectory || !this.plugin.isDatabaseReady()),
+            render: (setting) => this.renderDirectoryActions(setting)
+          },
+          {
+            name: t("高级选项", "Advanced options"),
+            searchable: false,
+            visible: () => this.canClearLegacyAttributes(),
+            render: (setting) => this.renderLegacyOptions(setting)
           },
           {
             name: t("设置校验提示", "Settings validation warning"),
@@ -80,72 +119,31 @@ export class AssetTrackSettingTab extends PluginSettingTab {
               setting.setDesc(this.plugin.settingsIssues.map(displayError).join(t("；", "; ")));
               setting.descEl.setAttr("role", "alert");
             }
-          },
-          {
-            name: t("Asset-track 数据目录", "Asset Track data directory"),
-            desc: t(
-              "选择当前 Vault 内的目录；创建、载入或迁移成功后才会保存。",
-              "Choose a directory inside the current vault. It is saved only after create, load, or migration succeeds."
-            ),
-            control: {
-              type: "folder",
-              key: "dataDirectoryDraft",
-              placeholder: RECOMMENDED_WORKSPACE,
-              includeRoot: false,
-              validate: (value: string) => this.validateDataDirectory(value)
-            }
-          },
-          {
-            name: t("数据库状态", "Database status"),
-            searchable: false,
-            render: (setting) => this.renderDirectoryStatus(setting)
-          },
-          {
-            name: t("数据库操作", "Database actions"),
-            searchable: false,
-            render: (setting) => this.renderDatabaseActions(setting)
-          },
-          {
-            name: t("当前正在使用", "Currently in use"),
-            searchable: false,
-            visible: () => this.plugin.isDatabaseReady(),
-            render: (setting) => this.renderCurrentDirectory(setting)
-          },
-          {
-            name: t("数据库未就绪", "Database not ready"),
-            searchable: false,
-            visible: () => !this.plugin.isDatabaseReady(),
-            render: (setting) => this.renderDatabaseNotReady(setting)
-          },
-          {
-            name: t("备份与恢复", "Backup and restore"),
-            searchable: false,
-            visible: () => this.plugin.isDatabaseReady(),
-            render: (setting) => {
-              setting.settingEl.empty();
-              setting.settingEl.addClass("asset-track-settings-backup-inline");
-              this.renderBackupControls(setting.settingEl);
-            }
           }
         ]
       },
       {
         type: "group",
+        heading: t("备份与恢复", "Backup and restore"),
+        cls: "asset-track-settings asset-track-settings-compact",
+        visible: () => this.plugin.isDatabaseReady(),
+        items: [{
+          name: t("账本备份", "Ledger backup"),
+          render: (setting) => this.renderBackupActions(setting)
+        }]
+      },
+      {
+        type: "group",
         heading: t("显示与分析", "Display and analysis"),
-        cls: "asset-track-settings",
+        cls: "asset-track-settings asset-track-settings-compact",
         visible: () => this.plugin.isDatabaseReady(),
         items: [
           {
             name: t("基础货币", "Base currency"),
-            desc: t(
-              "使用 ISO 4217 三字母货币代码。",
-              "Use a three-letter ISO 4217 currency code."
-            ),
             control: {
-              type: "text",
+              type: "dropdown",
               key: "baseCurrency",
-              placeholder: "CNY",
-              validate: (value: string) => this.validateCurrency(value)
+              options: currencyOptions(this.plugin.settings.baseCurrency)
             }
           },
           {
@@ -162,8 +160,8 @@ export class AssetTrackSettingTab extends PluginSettingTab {
           {
             name: t("平账容差", "Reconciliation tolerance"),
             desc: t(
-              "差额绝对值不超过该金额时视为平账。",
-              "Differences up to this amount are treated as reconciled."
+              "差额在此范围内视为平账。",
+              "Differences within this amount are treated as reconciled."
             ),
             control: {
               type: "number",
@@ -179,7 +177,7 @@ export class AssetTrackSettingTab extends PluginSettingTab {
   }
 
   getControlValue(key: string): unknown {
-    if (key === "dataDirectoryDraft") return this.currentDataDirectory();
+    if (key === "dataDirectoryDraft") return this.dataDirectoryDraft;
     return super.getControlValue(key);
   }
 
@@ -191,14 +189,15 @@ export class AssetTrackSettingTab extends PluginSettingTab {
       } catch {
         this.dataDirectoryDraft = raw;
       }
-      this.dataDirectoryDraftDirty = true;
       this.startDirectoryInspection(this.dataDirectoryDraft);
       return;
     }
 
     if (key === "baseCurrency") {
+      const currency = typeof value === "string" ? value : "";
+      if (!Object.hasOwn(currencyOptions(this.plugin.settings.baseCurrency), currency)) return;
       await this.plugin.updateSettings((settings) => {
-        settings.baseCurrency = String(value).trim().toUpperCase();
+        settings.baseCurrency = currency;
       });
       await this.plugin.refreshViews();
       return;
@@ -227,18 +226,16 @@ export class AssetTrackSettingTab extends PluginSettingTab {
   }
 
   hide(): void {
-    this.inspectionSequence += 1;
-    this.dataDirectoryDraft = this.plugin.settings.dataDirectory;
-    this.dataDirectoryDraftDirty = false;
-    this.directoryInspectionPath = null;
-    this.directoryInspectionText = "";
+    this.resetDirectoryDraft();
     super.hide();
   }
 
-  private currentDataDirectory(): string {
-    return this.dataDirectoryDraftDirty
-      ? this.dataDirectoryDraft
-      : this.plugin.settings.dataDirectory;
+  private resetDirectoryDraft(): void {
+    this.inspectionSequence += 1;
+    this.changingDirectory = false;
+    this.dataDirectoryDraft = "";
+    this.directoryInspection = null;
+    this.directoryInspectionText = "";
   }
 
   private validateDataDirectory(value: string): string | void {
@@ -250,11 +247,6 @@ export class AssetTrackSettingTab extends PluginSettingTab {
     }
   }
 
-  private validateCurrency(value: string): string | void {
-    if (isCurrencyCode(value.trim().toUpperCase())) return;
-    return t("请输入有效的 ISO 4217 货币代码。", "Enter a valid ISO 4217 currency code.");
-  }
-
   private validateNonNegative(value: number): string | void {
     if (Number.isFinite(value) && value >= 0) return;
     return t("请输入不小于 0 的有限数字。", "Enter a finite number that is at least 0.");
@@ -262,103 +254,96 @@ export class AssetTrackSettingTab extends PluginSettingTab {
 
   private startDirectoryInspection(directory: string): void {
     const sequence = ++this.inspectionSequence;
-    this.directoryInspectionPath = directory;
-    this.directoryInspectionText = directory
-      ? t("正在检查目录……", "Inspecting the directory…")
-      : t("请输入当前 Vault 内的数据目录。", "Enter a data directory inside the current vault.");
+    this.directoryInspection = null;
+    this.directoryInspectionText = directory ? t("正在检查目标目录…", "Checking the destination…") : "";
     this.update();
     if (!directory) return;
-    void this.inspectDirectoryText(directory).then((text) => {
+    if (this.plugin.isDatabaseReady() && directory === this.plugin.settings.dataDirectory) {
+      this.directoryInspectionText = t("这就是当前账本目录。", "This is the current ledger folder.");
+      this.update();
+      return;
+    }
+    void this.plugin.inspectDataDirectory(directory).then((inspection) => {
       if (sequence !== this.inspectionSequence) return;
-      this.directoryInspectionText = text;
+      this.directoryInspection = inspection;
+      this.directoryInspectionText = this.describeDirectory(inspection);
+      this.update();
+    }, (error: unknown) => {
+      if (sequence !== this.inspectionSequence) return;
+      this.directoryInspectionText = message(error);
       this.update();
     });
   }
 
-  private renderDirectoryStatus(setting: Setting): void {
-    const directory = this.currentDataDirectory();
-    const text = this.dataDirectoryDraftDirty
-      && this.directoryInspectionPath === directory
-      ? this.directoryInspectionText
-      : this.databaseStatusText();
-    setting.setClass("asset-track-settings-status");
-    setting.setDesc(text);
-    setting.descEl.setAttr("role", "status");
-    setting.descEl.setAttr("aria-live", "polite");
-    setting.descEl.setAttr("aria-atomic", "true");
-  }
-
-  private renderDatabaseActions(setting: Setting): void {
-    setting.setDesc(t(
-      "对上方选定目录执行显式数据库操作。",
-      "Run an explicit database operation for the directory selected above."
-    ));
-    const directory = () => this.currentDataDirectory();
-    if (this.plugin.isDatabaseReady()) {
-      setting.addButton((button) =>
-        button.setDisabled(this.databaseActionBusy).setButtonText(t("迁移当前库", "Migrate current database")).onClick(() =>
-          void this.runDatabaseAction(() =>
-            this.plugin.switchDataDirectory(directory(), "migrate")
-          )
-        )
-      );
-      setting.addButton((button) =>
-        button.setDisabled(this.databaseActionBusy).setButtonText(t("载入目标库", "Load target database")).onClick(() =>
-          void this.runDatabaseAction(() =>
-            this.loadOrSwitchDirectory(directory(), "load", "preserve")
-          )
-        )
-      );
-      setting.addButton((button) =>
-        button.setDisabled(this.databaseActionBusy).setButtonText(t("载入并清除旧属性", "Load and clear legacy attributes")).onClick(() =>
-          void this.runDatabaseAction(() =>
-            this.loadOrSwitchDirectory(directory(), "load", "clear")
-          )
-        )
-      );
+  private renderDirectorySummary(setting: Setting): void {
+    if (!this.plugin.isDatabaseReady()) {
+      setting.setDesc(this.plugin.databaseError
+        ? t(`账本未载入：${displayError(this.plugin.databaseError)}`, `Ledger not loaded: ${displayError(this.plugin.databaseError)}`)
+        : t("选择目录后创建或载入账本。", "Choose a folder to create or load a ledger."));
       return;
     }
-    setting.addButton((button) =>
-      button.setDisabled(this.databaseActionBusy).setButtonText(t("创建新数据库", "Create new database")).onClick(() =>
-        void this.runDatabaseAction(() => this.plugin.createDatabase(directory()))
-      )
-    );
-    setting.addButton((button) =>
-      button.setDisabled(this.databaseActionBusy).setCta().setButtonText(t("载入数据库", "Load database")).onClick(() =>
-        void this.runDatabaseAction(() => this.loadOrSwitchDirectory(directory(), "load", "preserve"))
-      )
-    );
-    setting.addButton((button) =>
-      button.setDisabled(this.databaseActionBusy).setButtonText(t("载入并清除旧属性", "Load and clear legacy attributes")).onClick(() =>
-        void this.runDatabaseAction(() => this.loadOrSwitchDirectory(directory(), "load", "clear"))
-      )
-    );
+    setting.setDesc(this.plugin.settings.dataDirectory);
+    setting.addButton((button) => button.setButtonText(t("打开目录", "Open folder")).onClick(async () => {
+      try { await this.plugin.openDataDirectory(); }
+      catch (error) { new Notice(message(error)); }
+    }));
+    setting.addButton((button) => button
+      .setDisabled(this.databaseActionBusy)
+      .setButtonText(this.changingDirectory ? t("取消更改", "Cancel change") : t("更改目录", "Change folder"))
+      .onClick(() => {
+        if (this.changingDirectory) this.resetDirectoryDraft();
+        else this.changingDirectory = true;
+        this.update();
+      }));
   }
 
-  private renderCurrentDirectory(setting: Setting): void {
-    setting.setDesc(databaseVaultPath(this.plugin.settings.dataDirectory));
-    setting.addButton((button) =>
-      button.setButtonText(t("打开数据目录", "Open data directory")).onClick(async () => {
-        try {
-          await this.plugin.openDataDirectory();
-        } catch (error) {
-          new Notice(message(error));
+  private describeDirectory(inspection: DatabaseInspection): string {
+    if (inspection.recovery_available) return t("发现未完成的恢复，载入时会先恢复有效文件。", "Loading will first recover the valid file from an unfinished restore.");
+    if (inspection.migration_required) return t("这是旧版账本，载入前会先确认升级。", "This ledger needs an upgrade before loading.");
+    if (inspection.valid) return t("已找到可载入的账本。", "A ledger is ready to load.");
+    if (!inspection.exists) return this.plugin.isDatabaseReady()
+      ? t("目标目录没有账本，可以迁入当前账本。", "No ledger found. You can move the current ledger here.")
+      : t("目标目录没有账本，可以创建新账本。", "No ledger found. You can create a new ledger here.");
+    return t(`账本校验失败：${displayError(inspection.error ?? "未知错误")}`,
+      `Ledger validation failed: ${displayError(inspection.error ?? "Unknown error")}`);
+  }
+
+  private renderDirectoryActions(setting: Setting): void {
+    setting.setDesc(this.directoryInspectionText);
+    setting.descEl.setAttr("role", "status");
+    const inspection = this.directoryInspection;
+    if (!inspection) return;
+    const directory = this.dataDirectoryDraft;
+    const inUse = this.plugin.isDatabaseReady();
+    const canLoad = inspection.valid || inspection.migration_required || inspection.recovery_available;
+    if (!canLoad && inspection.exists) return;
+    const label = canLoad ? t("载入账本", "Load ledger") : inUse
+      ? t("迁移当前账本", "Move current ledger") : t("创建账本", "Create ledger");
+    setting.addButton((button) => button.setDisabled(this.databaseActionBusy).setCta().setButtonText(label)
+      .onClick(() => void this.runDatabaseAction(async () => {
+        if (inUse && (!canLoad || !inspection.migration_required)) {
+          const detail = canLoad
+            ? t(`将切换到「${directory}」中的账本。切换前会备份当前账本。`, `Switch to the ledger in “${directory}”. The current ledger will be backed up first.`)
+            : t(`将复制当前账本到「${directory}」并切换使用。原目录保留，迁移前会创建保护备份。`, `Copy the current ledger to “${directory}” and switch to it. The original will remain, and a safety backup will be created.`);
+          if (!await confirmAction(this.app, canLoad ? t("切换账本？", "Switch ledgers?") : t("迁移当前账本？", "Move the current ledger?"), detail, label)) return false;
         }
-      })
-    );
+        if (canLoad) return this.loadOrSwitchDirectory(directory, "load", "preserve");
+        if (inUse) return this.plugin.switchDataDirectory(directory, "migrate");
+        return this.plugin.createDatabase(directory);
+      })));
   }
 
-  private renderDatabaseNotReady(setting: Setting): void {
-    setting.setClass("asset-track-settings-warning");
-    setting.setDesc(this.plugin.databaseError
-      ? t(
-          `数据库未载入，原文件未修改：${displayError(this.plugin.databaseError)}`,
-          `Database not loaded; original files were not changed: ${displayError(this.plugin.databaseError)}`
-        )
-      : t(
-          "完成创建或载入后才能管理账户和执行备份恢复。",
-          "Create or load a database before managing accounts, backups, or restores."
-        ));
+  private canClearLegacyAttributes(): boolean {
+    const impact = this.directoryInspection?.migration_impact;
+    return this.directoryInspection?.migration_required === true && Boolean(impact && impact.from_schema < 12);
+  }
+
+  private renderLegacyOptions(setting: Setting): void {
+    const details = setting.descEl.createEl("details");
+    details.createEl("summary", { text: t("旧分类属性", "Legacy category attributes") });
+    const directory = this.dataDirectoryDraft;
+    details.createEl("button", { text: t("载入并清除旧属性", "Load and clear legacy attributes"), type: "button" })
+      .addEventListener("click", () => void this.runDatabaseAction(() => this.loadOrSwitchDirectory(directory, "load", "clear")));
   }
 
   private async loadOrSwitchDirectory(
@@ -409,303 +394,84 @@ export class AssetTrackSettingTab extends PluginSettingTab {
   }
 
   private async runDatabaseAction(action: () => Promise<boolean | void>): Promise<void> {
-    if (this.databaseActionBusy) return;
+    if (this.databaseActionBusy || this.backupActionBusy) return;
     this.databaseActionBusy = true;
     this.update();
-    let succeeded = false;
     try {
-      succeeded = (await action()) !== false;
-      if (succeeded) new Notice(t("数据库操作完成", "Database operation complete"));
+      if ((await action()) !== false) {
+        this.resetDirectoryDraft();
+        new Notice(t("账本目录已更新。", "Ledger folder updated."));
+      }
     } catch (error) {
-      this.directoryInspectionPath = this.currentDataDirectory();
       this.directoryInspectionText = message(error);
       new Notice(message(error), 10_000);
     } finally {
       this.databaseActionBusy = false;
-      if (succeeded) {
-        this.dataDirectoryDraft = this.plugin.settings.dataDirectory;
-        this.dataDirectoryDraftDirty = false;
-        this.directoryInspectionPath = null;
-        this.directoryInspectionText = "";
-      }
       this.update();
     }
   }
 
-  private databaseStatusText(): string {
-    if (this.plugin.databaseState === "ready") {
-      return t(
-        "数据库已就绪。输入其他目录后可迁移当前库或载入目标库。",
-        "The database is ready. Enter another directory to migrate the current database or load the target database."
-      );
-    }
-    if (this.plugin.databaseState === "initializing") {
-      return t("正在初始化数据库……", "Initializing the database…");
-    }
-    if (this.plugin.databaseState === "error") {
-      return t(
-        `数据库载入失败：${displayError(this.plugin.databaseError ?? "未知错误")}`,
-        `Database load failed: ${displayError(this.plugin.databaseError ?? "Unknown error")}`
-      );
-    }
-    return t(
-      "尚未配置 Asset-track 数据目录。",
-      "No Asset Track data directory is configured."
-    );
+  private renderBackupActions(setting: Setting): void {
+    setting.addButton((button) =>
+      button.setDisabled(this.backupActionBusy || this.databaseActionBusy)
+        .setButtonText(t("导出备份", "Export backup"))
+        .onClick(() => void this.runBackupAction(false)));
+    setting.addButton((button) =>
+      button.setDisabled(this.backupActionBusy || this.databaseActionBusy)
+        .setButtonText(t("从备份恢复", "Restore from backup"))
+        .onClick(() => void this.runBackupAction(true)));
   }
 
-  private async inspectDirectoryText(directory: string): Promise<string> {
-    if (!directory.trim()) return t(
-      "请输入当前 Vault 内的数据目录。",
-      "Enter a data directory inside the current vault."
-    );
+  private async runBackupAction(restore: boolean): Promise<void> {
+    if (this.backupActionBusy || this.databaseActionBusy) return;
+    this.backupActionBusy = true;
+    this.update();
     try {
-      const result = await this.plugin.inspectDataDirectory(directory);
-      if (!result.exists) return t(
-        result.recovery_available
-          ? "发现未完成的数据库恢复残留；载入时会先恢复有效候选文件。"
-          : "目录中没有数据库，可以创建新数据库。",
-        result.recovery_available
-          ? "An unfinished database restore was found. Loading will first recover the valid candidate file."
-          : "No database was found in this directory. You can create a new one."
-      );
-      if (result.recovery_available) return t(
-        "发现未完成的数据库恢复残留；载入时会先恢复有效候选文件。",
-        "An unfinished database restore was found. Loading will first recover the valid candidate file."
-      );
-      if (result.migration_required) {
-        const impact = result.migration_impact;
-        if ((impact?.from_schema ?? 0) >= 12) return t(
-          "发现待升级数据库；载入时将确认升级规则结构并创建保护备份，已有分类属性和标签保持不变。",
-          "An older database was found. Loading asks to upgrade rule definitions and create a protection backup; existing attributes and tags are preserved.");
-        const summary = impact
-          ? t(
-              `schema ${impact.from_schema}：${impact.category_count} 个分类、${impact.transaction_count} 条流水；旧属性 ${impact.legacy_necessity_count + impact.legacy_pattern_count + impact.legacy_big_ticket_count} 项。`,
-              `schema ${impact.from_schema}: ${impact.category_count} categories, ${impact.transaction_count} transactions, and ${impact.legacy_necessity_count + impact.legacy_pattern_count + impact.legacy_big_ticket_count} legacy attribute values.`
-            )
-          : t("旧版数据库", "An older database");
-        return t(
-          `发现${summary}。载入前请选择保留或清除旧分类属性；取消会保持原文件不变。`,
-          `${summary} Choose whether to preserve or clear legacy category attributes before loading. Cancel leaves the original file untouched.`
-        );
+      if (!restore) {
+        const directory = await chooseBackupDirectory();
+        if (!directory) return;
+        const progress = new Notice(t("正在创建并校验备份…", "Creating and validating the backup…"), 0);
+        try {
+          const result = await this.plugin.backup(directory);
+          const notice = createFragment();
+          notice.append(t("备份已导出。", "Backup exported."));
+          notice.createEl("button", { text: t("显示文件", "Show file"), type: "button" })
+            .addEventListener("click", () => this.plugin.showPathInFinder(result.path));
+          new Notice(notice, 8_000);
+        } finally { progress.hide(); }
+        return;
       }
-      if (result.valid) return t(
-        `发现有效的 ${DATABASE_NAME}，可以载入。`,
-        `A valid ${DATABASE_NAME} was found and can be loaded.`
-      );
-      return t(
-        `发现数据库文件，但校验失败：${displayError(result.error ?? "未知错误")}`,
-        `A database file was found, but validation failed: ${displayError(result.error ?? "Unknown error")}`
-      );
+      const path = await chooseBackupFile();
+      if (!path) return;
+      const validation = new Notice(t("正在校验备份…", "Validating the backup…"), 0);
+      let result: BackupValidation;
+      try { result = await this.plugin.validateBackup(path); }
+      finally { validation.hide(); }
+      const filename = path.split(/[\\/]/).at(-1) || path;
+      const transactions = result.row_counts?.transactions;
+      const summary = [
+        t(`已通过校验：${filename}`, `Validated: ${filename}`),
+        typeof transactions === "number" ? t(`流水 ${transactions} 条`, `${transactions} transactions`) : "",
+        result.manifest?.created_at ? t(`备份时间：${scalarText(result.manifest.created_at)}`, `Created: ${scalarText(result.manifest.created_at)}`) : "",
+        t("恢复会替换当前账本。写入前会自动备份当前账本。", "Restoring replaces the current ledger. A safety backup will be created first.")
+      ].filter(Boolean).join("\n");
+      if (!await confirmAction(this.app, t("恢复账本？", "Restore this ledger?"), summary, t("确认恢复", "Restore"))) return;
+      const ensureSaved = () => {
+        if (this.plugin.hasUnsavedEditorChanges()) throw new AssetTrackError({ code: "database.unsaved_changes", status: 409 });
+      };
+      ensureSaved();
+      const progress = new Notice(t("正在恢复账本…", "Restoring the ledger…"), 0);
+      try {
+        await this.plugin.restoreBackup(path, ensureSaved);
+        this.plugin.notifyDataChanged();
+        new Notice(t("恢复完成，账本已刷新。", "Ledger restored and refreshed."));
+      } finally { progress.hide(); }
     } catch (error) {
-      return message(error);
+      new Notice(restore ? t(`恢复未完成：${message(error)}`, `Restore not completed: ${message(error)}`)
+        : t(`备份未完成：${message(error)}`, `Backup not completed: ${message(error)}`), 10_000);
+    } finally {
+      this.backupActionBusy = false;
+      this.update();
     }
   }
-
-  private renderBackupControls(root: HTMLElement): void {
-    new Setting(root).setName(t("备份与恢复", "Backup and restore")).setHeading();
-    const backupStatus = root.createEl("p", {
-      text: t("尚未执行操作。", "No operation has been run."),
-      cls: "asset-track-settings-status",
-      attr: {
-        role: "status",
-        "aria-live": "polite",
-        "aria-atomic": "true"
-      }
-    });
-    let exportedPath = "";
-    let revealButton: { setDisabled(value: boolean): unknown } | undefined;
-    new Setting(root)
-      .setName(t("立即备份", "Back up now"))
-      .setDesc(t(
-        "选择保存目录后生成一个完整 zip 备份。",
-        "Choose a destination to create a complete ZIP backup."
-      ))
-      .addButton((button) =>
-        button.setButtonText(t("选择目录并导出", "Choose folder and export")).onClick(async () => {
-          try {
-            const directory = await chooseBackupDirectory();
-            if (!directory) return;
-            button.setDisabled(true);
-            exportedPath = "";
-            revealButton?.setDisabled(true);
-            backupStatus.setText(t(
-              "正在创建并校验一致性 zip 备份…",
-              "Creating and validating a consistent ZIP backup…"
-            ));
-            const result = await this.plugin.backup(directory);
-            exportedPath = result.path;
-            revealButton?.setDisabled(false);
-            backupStatus.setText(t(
-              `备份完成：${result.path}`,
-              `Backup complete: ${result.path}`
-            ));
-          } catch (error) {
-            exportedPath = "";
-            revealButton?.setDisabled(true);
-            backupStatus.setText(t(
-              `备份失败：${message(error)}`,
-              `Backup failed: ${message(error)}`
-            ));
-          } finally {
-            button.setDisabled(false);
-          }
-        })
-      )
-      .addButton((button) => {
-        revealButton = button;
-        button
-          .setButtonText(t("在文件管理器中显示", "Show in file manager"))
-          .setDisabled(true)
-          .onClick(() => {
-            if (exportedPath) this.plugin.showPathInFinder(exportedPath);
-          });
-      });
-
-    let restorePath = "";
-    let restoreValidated = false;
-    let restoreBusy = false;
-    let restoreValidationSequence = 0;
-    let restoreButton:
-      | { setDisabled(value: boolean): unknown }
-      | undefined;
-    const validationSummary = (result: BackupValidation): string => {
-      const rows = result.row_counts;
-      const manifest = result.manifest;
-      return [
-        t("备份校验通过", "Backup validation passed"),
-        t(
-          `流水 ${rows?.transactions ?? 0} 行`,
-          `${rows?.transactions ?? 0} transactions`
-        ),
-        manifest?.created_at
-          ? t(
-              `创建时间 ${scalarText(manifest.created_at)}`,
-              `Created ${scalarText(manifest.created_at)}`
-            )
-          : t("数据库文件", "Database file"),
-        restorePath
-      ].join(" · ");
-    };
-    const selectAndValidate = async (
-      picker: () => Promise<string | null>
-    ): Promise<void> => {
-      const sequence = ++restoreValidationSequence;
-      const selected = await picker();
-      if (!selected || sequence !== restoreValidationSequence) return;
-      restorePath = selected;
-      restoreValidated = false;
-      restoreButton?.setDisabled(true);
-      backupStatus.setText(t(
-        "正在校验备份候选…",
-        "Validating the selected backup…"
-      ));
-      try {
-        const result = await this.plugin.validateBackup(restorePath);
-        if (sequence !== restoreValidationSequence) return;
-        restoreValidated = true;
-        restoreButton?.setDisabled(false);
-        backupStatus.setText(validationSummary(result));
-      } catch (error) {
-        if (sequence !== restoreValidationSequence) return;
-        backupStatus.setText(t(
-          `校验失败：${message(error)}`,
-          `Validation failed: ${message(error)}`
-        ));
-      }
-    };
-    new Setting(root)
-      .setName(t("恢复备份", "Restore backup"))
-      .setDesc(t(
-        "选择完整备份 zip 或数据库文件。",
-        "Choose a complete backup ZIP or database file."
-      ))
-      .addButton((button) =>
-        button.setButtonText(t("选择备份文件", "Choose backup file")).onClick(() =>
-          void selectAndValidate(() => chooseBackupFile())
-        )
-      )
-      .addButton((button) => {
-        restoreButton = button;
-        button.buttonEl.addClass("mod-warning");
-        button
-          .setButtonText(t("确认恢复", "Confirm restore"))
-          .setDisabled(true)
-          .onClick(async () => {
-            if (restoreBusy || !restorePath || !restoreValidated) return;
-            restoreBusy = true;
-            button.setDisabled(true);
-            const releaseRestoreBusy = () => {
-              restoreBusy = false;
-              button.setDisabled(!restoreValidated);
-            };
-            const selectedPath = restorePath;
-            const selectedSequence = restoreValidationSequence;
-            let confirmed = false;
-            try {
-              confirmed = await confirmAction(
-                this.app,
-                t("恢复数据库备份？", "Restore database backup?"),
-                t(
-                  `将恢复：${selectedPath}。恢复前会创建当前数据库一致性安全备份。`,
-                  `Restore ${selectedPath}? A consistent safety backup of the current database will be created first.`
-                ),
-                t("确认恢复", "Confirm restore")
-              );
-            } catch (error) {
-              backupStatus.setText(message(error));
-              releaseRestoreBusy();
-              return;
-            }
-            if (!confirmed) {
-              releaseRestoreBusy();
-              return;
-            }
-            if (selectedSequence !== restoreValidationSequence
-              || restorePath !== selectedPath
-              || !restoreValidated) {
-              backupStatus.setText(t(
-                "备份候选已改变，请重新校验后再恢复。",
-                "The backup candidate changed. Validate it again before restoring."
-              ));
-              releaseRestoreBusy();
-              return;
-            }
-            if (this.plugin.hasUnsavedEditorChanges()) {
-              backupStatus.setText(t(
-                "当前编辑器有未保存草稿，请先保存或放弃草稿后再恢复备份。",
-                "The editor has unsaved drafts. Save or discard them before restoring a backup."
-              ));
-              releaseRestoreBusy();
-              return;
-            }
-            backupStatus.setText(t(
-              "正在 staging 恢复数据库…",
-              "Staging the database restore…"
-            ));
-            try {
-              await this.plugin.restoreBackup(selectedPath, () => {
-                if (this.plugin.hasUnsavedEditorChanges()) {
-                  throw new AssetTrackError({ code: "database.unsaved_changes", status: 409 });
-                }
-              });
-              this.plugin.notifyDataChanged();
-              restoreValidated = false;
-              button.setDisabled(true);
-              backupStatus.setText(t(
-                "恢复完成；实时分析数据已刷新。",
-                "Restore complete. Live analytics have been refreshed."
-              ));
-            } catch (error) {
-              backupStatus.setText(t(
-                `恢复失败：${message(error)}`,
-                `Restore failed: ${message(error)}`
-              ));
-            } finally {
-              releaseRestoreBusy();
-            }
-          });
-      });
-  }
-
 }

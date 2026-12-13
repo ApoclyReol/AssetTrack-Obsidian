@@ -6,6 +6,7 @@ import type {
 } from "../types/configuration";
 import type {
   HistoricalProductStat,
+  HistoryGroupBy,
   RuleHealthSummary,
   RuleWorkspaceShell,
   SavedRule
@@ -18,6 +19,7 @@ import { AssetTrackError } from "../application/errors";
 import { inferRuleScopeFromConditions, ruleConditionKey, ruleProjectNameKey } from "../domain/rules";
 import { t } from "../i18n";
 import { HistoryBackfillContent } from "./configuration/RuleHistoryWorkspace";
+import { ProjectRenameModal } from "./ProjectRenameModal";
 import { HistoryItemEditorModal } from "./HistoryItemEditorModal";
 import type { RulesMode } from "../constants";
 import {
@@ -90,7 +92,11 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
 }, ref) {
   const [categorySort, setCategorySort] = useState<SortState>(null);
   const [ruleSort, setRuleSort] = useState<SortState>(null);
-  const [historyGroupBy, setHistoryGroupBy] = useState<"product" | "counterparty">("product");
+  const [historyGroupBy, setHistoryGroupBy] = useState<HistoryGroupBy>("project");
+  const overviewQuery = useRef<ProductHistoryQuery>({});
+  const rememberOverviewQuery = useCallback((query: ProductHistoryQuery) => {
+    overviewQuery.current = query;
+  }, []);
   const [categoryState, setCategoryState] = useState<OperationState>({ kind: "idle" });
   const [ruleState, setRuleState] = useState<OperationState>({ kind: "idle" });
   const [state, setState] = useState<OperationState>({ kind: "idle" });
@@ -759,7 +765,7 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
   const openProductDetail = (group: HistoricalProductStat, query: ProductHistoryQuery) => {
     new HistoryItemEditorModal({ app, api, categories: workspace.categories, group,
       groupBy: query.group_by === "counterparty" ? "counterparty" : "product",
-      rules: workspace.rules, loadSampleRows,
+      initialTask: "category", rules: workspace.rules, loadSampleRows,
       onSaved: handleHistorySaved, onDataChanged, onCreateRule: createRuleImmediately }).open();
   };
   const removeCategory = (category: CategoryDefinition) => {
@@ -815,7 +821,16 @@ export const RulesEditor = forwardRef<RulesEditorHandle, RulesEditorProps>(funct
         onGroupBy={setHistoryGroupBy}
         embedded
         hostWindow={hostWindow}
-        initialQuery={{}}
+        initialQuery={overviewQuery.current}
+        onQueryChange={rememberOverviewQuery}
+        onOpenProjectRename={api.previewProjectRename && api.applyProjectRename ? (group) => {
+          new ProjectRenameModal(app, {
+            source: group.product,
+            previewRename: query => api.previewProjectRename!(query),
+            applyRename: request => api.applyProjectRename!(request),
+            onApplied: () => { handleHistorySaved(); onDataChanged(); }
+          }).open();
+        } : undefined}
         confirmAction={confirmAction}
         onSaved={handleHistorySaved}
         onDataChanged={onDataChanged}

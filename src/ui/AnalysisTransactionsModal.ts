@@ -14,22 +14,22 @@ export class AnalysisTransactionsModal extends ManagedModal {
   private closed = false;
 
   constructor(app: App, private readonly api: EditorShellPort,
-    private readonly month: string, private readonly drilldown: TransactionAnalysisDrilldown) {
+    private readonly month: string, private readonly drilldown: TransactionAnalysisDrilldown,
+    private readonly mode: "annual" | "monthly" = "monthly") {
     super(app);
   }
 
   onOpen(): void {
+    this.closed = false;
     this.installInteraction();
-    this.modalEl.addClass("asset-track-native-modal", "asset-track-analysis-transactions-modal");
-    const month = this.month?.trim() || t("当前月份", "Current month");
+    this.modalEl.addClass("asset-track-native-modal", "asset-track-analysis-transactions-modal", "asset-track-analysis-detail");
     const label = this.drilldown.label?.trim() || this.drilldown.key?.trim() || t("相关流水", "Related transactions");
     const months = this.drilldown.months?.length ? [...new Set(this.drilldown.months)].sort() : [this.month];
-    const period = months.length > 1 ? `${months[0]} → ${months.at(-1)}` : month;
-    this.setTitle(`${period} · ${label}`);
-    const status = this.contentEl.createEl("p", { text: t("正在加载流水…", "Loading transactions…") });
-    const actions = this.contentEl.createDiv({ cls: "asset-track-analysis-detail-actions" });
-    actions.createEl("button", { text: t("关闭", "Close"), attr: { type: "button" } })
-      .addEventListener("click", () => this.close());
+    const range = months.length > 1 ? `${months[0]} → ${months.at(-1)}` : months[0];
+    const period = this.mode === "annual" ? t(`${range} · ${months.length} 个有数据月`,
+      `${range} · ${months.length} recorded months`) : range;
+    this.setTitle(t(`${label} · 流水明细`, `${label} transactions`));
+    const status = this.contentEl.createEl("p", { text: t("正在加载流水…", "Loading transactions…"), attr: { role: "status" } });
     void Promise.all([Promise.all(months.map((value) => this.api.month(value))), this.api.categories()]).then(([workspaces, categoryResult]) => {
       if (this.closed) return;
       const categories = categoryResult.rows;
@@ -63,35 +63,68 @@ export class AnalysisTransactionsModal extends ManagedModal {
         grouped.set(key, group);
       });
       const total = money(sum(entries.map(net)));
-      status.setText(income
-        ? t(`${entries.length} 笔 · 收入合计 ${total}`, `${entries.length} transactions · Total income ${total}`)
-        : t(`${entries.length} 笔 · 净额 ${total} · 代付按负数计入`,
-          `${entries.length} transactions · Net ${total} · Paid on behalf counts as negative`));
-      const scroller = this.contentEl.createDiv({ cls: "asset-track-analysis-projects" });
-      this.contentEl.append(actions);
-      for (const group of grouped.values()) {
-        const details = scroller.createEl("details");
-        const summary = details.createEl("summary");
-        summary.createSpan({ text: group.name });
-        summary.createEl("strong", {
-          text: t(`${group.entries.length} 笔 · ${money(sum(group.entries.map(net)))}`,
-            `${group.entries.length} entries · ${money(sum(group.entries.map(net)))}`)
-        });
-        const table = details.createDiv({ cls: "asset-track-table-scroll" }).createEl("table");
-        const header = table.createEl("thead").createEl("tr");
-        [t("日期", "Date"), t("原商品", "Original item"), t("交易对手", "Counterparty"), t("分类", "Category"), t("金额", "Amount")]
-          .forEach((heading) => header.createEl("th", { text: heading }));
-        const body = table.createEl("tbody");
-        group.entries.forEach((row) => {
-          const tr = body.createEl("tr");
-          [row.transaction_date || "—", row.product || "—", row.counterparty || "—",
-            canonicalName(row) || t("未分类", "Uncategorized"), money(net(row))]
-            .forEach((value) => tr.createEl("td", { text: value }));
-        });
-      }
+      this.renderDetails(period, entries, grouped, total, income, canonicalName, net);
+      status.remove();
     }).catch((error: unknown) => {
       if (!this.closed) status.setText(messageFor(error));
     });
+  }
+
+  private renderDetails(
+    period: string, entries: Transaction[], groups: Map<string, { name: string; entries: Transaction[] }>,
+    total: string, income: boolean, category: (entry: Transaction) => string, net: (entry: Transaction) => number
+  ): void {
+    const overview = this.contentEl.createDiv({ cls: "asset-track-analysis-detail-overview" });
+    for (const [label, value] of [
+      [income ? t("收入合计", "Total income") : t("净支出", "Net spending"), total],
+      [t("记录数", "Records"), t(`${entries.length} 笔`, `${entries.length} transactions`)],
+      [t("统计期间", "Period"), period]
+    ]) {
+      const metric = overview.createDiv({ cls: "asset-track-analysis-detail-metric" });
+      metric.createSpan({ text: label });
+      metric.createEl("strong", { text: value });
+    }
+    if (!entries.length) {
+      this.contentEl.createEl("p", { text: t("没有符合当前筛选的流水。", "No matching transactions."),
+        cls: "asset-track-analysis-detail-note" });
+      return;
+    }
+    const region = this.contentEl.createDiv({ cls: "asset-track-analysis-detail-list", attr: {
+      role: "region", "aria-label": t("逐笔流水", "Transactions"), tabindex: "0"
+    } });
+    const table = region.createEl("table");
+    const header = table.createEl("thead").createEl("tr");
+    [t("日期", "Date"), t("商品", "Item"), t("交易对手", "Counterparty"), t("分类", "Category"), t("金额", "Amount")]
+      .forEach((text) => header.createEl("th", { text, attr: { scope: "col" } }));
+    const body = table.createEl("tbody");
+    const renderEntry = (entry: Transaction, inGroup: boolean): HTMLTableRowElement => {
+      const tr = body.createEl("tr", { cls: inGroup ? "asset-track-analysis-detail-group-entry" : undefined });
+      [entry.transaction_date || "—", entry.product || "—", entry.counterparty || "—",
+        category(entry) || t("未分类", "Uncategorized"), money(net(entry))]
+        .forEach((text) => tr.createEl("td", { text }));
+      return tr;
+    };
+    for (const group of groups.values()) {
+      if (group.entries.length === 1) {
+        renderEntry(group.entries[0], false);
+        continue;
+      }
+      const tr = body.createEl("tr", { cls: "asset-track-analysis-detail-group" });
+      const cell = tr.createEl("td", { attr: { colspan: "5" } });
+      const button = cell.createEl("button", { attr: { type: "button", "aria-expanded": "true" } });
+      button.createSpan({ cls: "asset-track-analysis-detail-chevron", text: "›", attr: { "aria-hidden": "true" } });
+      button.createSpan({ text: group.name });
+      button.createEl("small", { text: t(`${group.entries.length} 笔`, `${group.entries.length} entries`) });
+      button.createEl("strong", { text: money(sum(group.entries.map(net))) });
+      const children = group.entries.map((entry) => renderEntry(entry, true));
+      button.addEventListener("click", () => {
+        const open = button.getAttribute("aria-expanded") !== "true";
+        button.setAttribute("aria-expanded", String(open));
+        for (const row of children) row.hidden = !open;
+      });
+    }
+    if (!income) this.contentEl.createEl("p", { text: t("代付回款按负数计入净支出。", "Reimbursements offset net spending."),
+      cls: "asset-track-analysis-detail-note" });
   }
 
   onClose(): void {

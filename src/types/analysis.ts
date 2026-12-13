@@ -1,4 +1,10 @@
 import type { AnnualFixedAsset } from "./month";
+import type { Transaction } from "./transactions";
+
+export interface LedgerReportData {
+  recordedMonths: string[];
+  transactions: Transaction[];
+}
 
 export interface SpendingDimensionRow {
   key: string;

@@ -163,6 +163,7 @@ export function AssetTrackEditorApp({
         };
     analysisCache.current = cache;
     return {
+      ledgerReport: (period) => api.ledgerReport(period),
       annual: (year) => {
         const cached = cache.annual.get(year);
         if (cached) return cached;
@@ -499,6 +500,7 @@ export function AssetTrackEditorApp({
           mode={analysisMode}
           year={analysisYear}
           annualState={currentAnnualState}
+          reportApi={analysisApi}
           monthlyState={currentMonthlyState}
           reconciliationTolerance={settings.reconciliationTolerance}
           onOpenTransactions={(drilldown) => void openAnalysisTransactions(drilldown)}

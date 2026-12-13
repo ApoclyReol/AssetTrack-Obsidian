@@ -339,6 +339,44 @@ describe("standard statement upgrade and import", () => {
     }
   });
 
+  it("previews imported loan dependencies and reverses the settlement month without deleting the earlier source file", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "asset-track-imported-deletion-"));
+    const manager = new DatabaseManager(join(directory, "accounting_system.db"));
+    const service = new LocalAssetTrackService(manager, directory, "2.4.0");
+    try {
+      const january = "2026-01";
+      const february = "2026-02";
+      const opening = await service.importStatement(january, "借款.csv", statement(
+        "2026-01-08,借入,100,短期周转,朋友,,"
+      ));
+      const closing = await service.importStatement(february, "还款.csv", statement(
+        "2026-02-14,偿还,40,短期周转,朋友,,"
+      ));
+      const sourceId = opening.workspace.statement_files![0].id;
+      const repayment = closing.workspace.debts[0].repayments![0];
+      expect(await service.previewMonthDeletion(january)).toMatchObject({ loans: 1, dependent_months: [february] });
+      await expect(service.deleteMonth(january, opening.workspace.revision)).rejects.toMatchObject({
+        code: "month.debt_dependency"
+      });
+      const edited = await service.editDebt(february, closing.workspace.revision, closing.workspace.debt_revision, {
+        action: "edit-settlement", id: closing.workspace.debts[0].id!, repayment_id: repayment.id,
+        date: "2026-02-14", amount: 30
+      });
+      expect(edited.debts[0].repayments?.[0].import_id).toBe(repayment.import_id);
+      expect(edited.debts[0].remaining_amount).toBe(70);
+      expect(await service.statementFile(repayment.import_id!)).not.toBeNull();
+      const preview = await service.previewMonthDeletion(february);
+      expect(preview).toMatchObject({ repayments: 1, affected_loans: 1 });
+      await service.deleteMonth(february, preview.revision, preview.debt_impact_revision);
+      expect((await service.month(january)).debts[0].remaining_amount).toBe(100);
+      expect(await service.statementFile(sourceId)).not.toBeNull();
+      expect(await service.statementFile(repayment.import_id!)).toBeNull();
+    } finally {
+      manager.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("records manual loans and partial settlements by ID and rejects overlapping statement rows", async () => {
     const directory = mkdtempSync(join(tmpdir(), "asset-track-debt-ledger-"));
     const manager = new DatabaseManager(join(directory, "accounting_system.db"));

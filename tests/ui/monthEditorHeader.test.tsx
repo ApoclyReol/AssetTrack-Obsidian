@@ -30,7 +30,7 @@ function renderHeader(overrides: Record<string, unknown> = {}) {
     dirtySections={[]}
     monthMetrics={{ asset: 0, income: 0, expense: 0, discrepancy: 0 }}
     reconciliationTolerance={100}
-    emptyMonth={true}
+    deletionPreview={null}
     deleteConfirm=""
     showDeleteConfirm={false}
     onOpenImport={vi.fn()}
@@ -70,7 +70,7 @@ describe("month editor rule application action", () => {
       dirtySections={[]}
       monthMetrics={{ asset: 0, income: 0, expense: 0, discrepancy: 0 }}
       reconciliationTolerance={100}
-      emptyMonth={true}
+      deletionPreview={null}
       deleteConfirm=""
       showDeleteConfirm={false}
       onOpenImport={vi.fn()}
@@ -91,5 +91,27 @@ describe("month editor rule application action", () => {
     const { container } = renderHeader({ activeSection: undefined });
 
     expect(container.textContent).not.toMatch(/revision\s*4/i);
+  });
+});
+
+
+describe("month deletion impact", () => {
+  const preview = { revision: 4, debt_impact_revision: 5, loans: 1, repayments: 2,
+    affected_loans: 1, legacy_settlements: 0, dependent_months: [], locked: false };
+  it("shows counts and requires typing the month before permitting deletion", () => {
+    const onDelete = vi.fn(async () => undefined);
+    renderHeader({ showDeleteConfirm: true, deletionPreview: preview, deleteConfirm: draft.month, onDelete });
+    expect(screen.getByText(/本月借款 1 笔，偿还／收回 2 笔/)).toBeTruthy();
+    expect(screen.getByText(/会保留其他月份发起的借款/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "确认删除 2026-11" }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+  it("lists dependency months and hides the destructive confirmation", () => {
+    const onDelete = vi.fn(async () => undefined);
+    renderHeader({ showDeleteConfirm: true, deletionPreview: { ...preview, dependent_months: ["2026-12"] },
+      deleteConfirm: draft.month, onDelete });
+    expect(screen.getByRole("alert").textContent).toContain("2026-12");
+    expect(screen.queryByRole("button", { name: "确认删除 2026-11" })).toBeNull();
+    expect(onDelete).not.toHaveBeenCalled();
   });
 });

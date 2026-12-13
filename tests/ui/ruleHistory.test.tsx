@@ -5,7 +5,8 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,6 +15,7 @@ import {
 } from "../../src/ui/RuleHistoryModal";
 import { HistoryItemEditorContent } from "../../src/ui/HistoryItemEditorModal";
 import type { App } from "obsidian";
+import { fixture } from "../database/databaseTestFixtures";
 import type { ConfigurationEditorPort } from "../../src/services/ports";
 import type {
   HistoricalProductStat
@@ -194,6 +196,59 @@ describe("rule history workspace loading", () => {
     expect(screen.getByText("暂无商品记录。")).toBeTruthy();
   });
 
+  it("expands project entries by original item within the current date window", async () => {
+    const { repository } = fixture();
+    const save = (month: string) => repository.saveMonth(month, 0,
+      [{ account_key: "cash-default", balance: 100 }],
+      [{ account_key: "investment-default", principal: 0, market_value: 0, cash_balance: 0 }],
+      [
+        { transaction_date: `${month}-01`, type: "支出", category: "", product: "商品甲", unified_product_name: "同一项目", amount: 8 },
+        { transaction_date: `${month}-02`, type: "代付", category: "", product: "商品乙", unified_product_name: "同一项目", amount: 10 },
+        { transaction_date: `${month}-03`, type: "收入", category: "", product: "另一商品", unified_product_name: "同一项目", amount: 3 }
+      ], []);
+    await save("2026-01");
+    await save("2026-02");
+    const loadEntries = vi.fn(async (query: Parameters<ConfigurationEditorPort["productHistory"]>[0]) =>
+      repository.productHistory(query));
+    const api = configurationApi({
+      productOverview: async (query) => repository.productOverview(query),
+      productHistory: loadEntries
+    });
+    render(<HistoryBackfillContent api={api} categories={[]} mode="product" overview embedded
+      hostWindow={window} groupBy="project" initialQuery={{ from_date: "2026-02-01", to_date: "2026-02-28" }}
+      confirmAction={vi.fn()} onSaved={vi.fn()} onDataChanged={vi.fn()} />);
+
+    const projectRow = (await screen.findByText("净支出")).closest("tr");
+    const view = projectRow?.querySelector("button[aria-expanded]");
+    expect(view).toBeTruthy();
+    const overview = within(projectRow!.closest("table")!);
+    expect(overview.getAllByRole("columnheader").map(header => header.querySelector("button")?.textContent?.trim()))
+      .toEqual(["项目", "分类", "流水数", "净额", "操作"]);
+    expect(overview.getAllByText("同一项目")).toHaveLength(2);
+    expect(overview.getByText("收入").closest("td")?.textContent).toContain("同一项目");
+    expect(overview.queryByText("2026-02-02")).toBeNull();
+    expect(overview.queryByText("商品乙")).toBeNull();
+    fireEvent.click(view!);
+    const item = await screen.findByRole("button", { name: "商品乙 · 1" });
+    expect(loadEntries).toHaveBeenCalledWith({
+      group_by: "project", product_key: "同一项目", from_date: "2026-02-01", to_date: "2026-02-28", transaction_type: undefined
+    });
+    const detail = within(item.closest("td")!);
+    expect(item.closest("td")?.colSpan).toBe(5);
+    expect(detail.getByText("最近日期：2026-02-02")).toBeTruthy();
+    expect(detail.queryByText("2026-01-02")).toBeNull();
+    expect(detail.queryByText("2026-02-03")).toBeNull();
+    fireEvent.click(item);
+    expect(detail.getByText("2026-02-02")).toBeTruthy();
+    expect(detail.queryByText("2026-02-01")).toBeNull();
+
+    const search = screen.getByRole("textbox", { name: "项目／原商品搜索" });
+    fireEvent.change(search, { target: { value: "同一项目" } });
+    await waitFor(() => expect(screen.getAllByText("同一项目")).toHaveLength(2));
+    fireEvent.change(search, { target: { value: "商品乙" } });
+    await waitFor(() => expect(screen.getAllByText("同一项目")).toHaveLength(1));
+  });
+
   it("loads the current product-name transaction list and confirms a compact edit", async () => {
     const group = {
       transaction_type: "支出",
@@ -332,7 +387,7 @@ describe("rule history workspace loading", () => {
     }));
     expect(onClose).toHaveBeenCalled();
   });
-  it("shows a meaningful rule task for an already covered item", () => {
+  it("shows a meaningful rule task for an already covered item", async () => {
     const group = {
       transaction_type: "支出",
       product_key: "拿铁大杯",
@@ -370,10 +425,13 @@ describe("rule history workspace loading", () => {
       rule_status: "已覆盖",
       history_rule_mismatch: false
     } satisfies HistoricalProductStat;
-    const api = configurationApi({ productHistory: vi.fn().mockResolvedValue({ rows: [], groups: [] }) });
-    render(<HistoryItemEditorContent options={{ app: {} as App, api, categories: [], group, groupBy: "product",
+    const loadHistory = vi.fn().mockResolvedValue({ rows: [], groups: [] });
+    const api = configurationApi({ productHistory: loadHistory });
+    render(<HistoryItemEditorContent options={{ app: {} as App, api, categories: [], group, groupBy: "product", initialTask: "category",
       onSaved: vi.fn(), onDataChanged: vi.fn(), onCreateRule: vi.fn() }} hostWindow={window}
       onSwitch={next => next()} onCommitted={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "历史分类", pressed: true })).toBeTruthy();
+    await waitFor(() => expect(loadHistory).toHaveBeenCalled());
     fireEvent.click(screen.getByRole("button", { name: "匹配规则" }));
     expect(screen.getByText("当前流水已全部命中规则。如需调整，请前往配置中的匹配规则。")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "修改为商品名称" })).toBeNull();

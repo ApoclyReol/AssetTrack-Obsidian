@@ -108,7 +108,7 @@ export function MatchingRulesTable({ app, rules, categories, loadSampleRows, sor
           return <Fragment key={group.key}>
             <tr className={opened ? "is-open" : undefined}>
               <td className="asset-track-rule-label">{group.label || "—"}</td>
-              <td className="asset-track-ledger-number">{group.count}
+              <td className="asset-track-ledger-count">{group.count}
                 {group.matching.length < group.count && <small className="asset-track-ledger-full-count">
                   {t(`（匹配 ${group.matching.length}）`, ` (${group.matching.length} found)`)}</small>}
               </td>
@@ -146,9 +146,9 @@ export function MatchingRulesTable({ app, rules, categories, loadSampleRows, sor
                 </tr></thead>
                 <tbody>{sortRows(group.matching, detailSort, (entry, field) => detailValue(entry.row, field))
                   .map(({ row: { row, originalIndex } }) => <tr key={row.id ?? `draft-${originalIndex}`}>
-                    <td className="asset-track-ledger-number">{row.id ?? "—"}</td><td>{businessLabel(row.transaction_type)}</td>
-                    <td className="asset-track-rule-keyword">{keyword(row)}</td><td>{formatRuleAmount(row)}</td>
-                    <td><div className="asset-track-rule-row-actions">{ruleActions(row, originalIndex)}</div></td>
+                    <td className="asset-track-ledger-count">{row.id ?? "—"}</td><td>{businessLabel(row.transaction_type)}</td>
+                    <td className="asset-track-rule-keyword">{keyword(row)}</td><td className={ruleAmountBounds(row) ? "asset-track-ledger-number" : undefined}>{formatRuleAmount(row)}</td>
+                    <td><div className="asset-track-ledger-detail-actions asset-track-rule-row-actions">{ruleActions(row, originalIndex)}</div></td>
                   </tr>)}</tbody>
               </table>
             </td></tr>}

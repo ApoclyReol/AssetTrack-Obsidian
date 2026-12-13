@@ -2245,8 +2245,10 @@
 .asset-track-debt-table th:nth-child(6),
 .asset-track-debt-table td:nth-child(6) {
   width: 88px;
-  text-align: center;
 }
+
+.asset-track-debt-table th:last-child { width: 19%; }
+.asset-track-debt-table .asset-track-ledger-detail-actions { justify-content: center; }
 
 .asset-track-rules-table th:last-child,
 .asset-track-rules-table td:last-child {
@@ -2283,7 +2285,7 @@
 }
 
 .asset-track-table-scroll.asset-track-rule-table-scroll .asset-track-category-table {
-  min-width: 760px;
+  min-width: 660px;
   width: 100%;
   max-width: 100%;
 }
@@ -3619,6 +3621,12 @@
   background: rgba(var(--color-red-rgb), 0.08);
 }
 
+.asset-track-delete-confirm > strong,
+.asset-track-delete-confirm > p {
+  flex: 0 0 100%;
+  margin: 0;
+}
+
 .asset-track-delete-confirm label {
   display: grid;
   gap: 5px;
@@ -4440,9 +4448,7 @@
 }
 
 .asset-track-history-group-table--health th:nth-child(8),
-.asset-track-history-group-table--health td:nth-child(8),
-.asset-track-history-group-table--overview th:nth-child(8),
-.asset-track-history-group-table--overview td:nth-child(8) {
+.asset-track-history-group-table--health td:nth-child(8) {
   width: 112px;
   min-width: 112px;
 }
@@ -4975,6 +4981,14 @@
   font: inherit;
 }
 
+/* Obsidian's dropdown image is restored by themes independently of the background color. */
+.asset-track-settings .setting-item-control > select {
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 12px;
+  padding-inline-end: 29px;
+}
+
 .asset-track-settings .setting-item-control > input[type="password"] {
   letter-spacing: 0.08em;
 }
@@ -5321,19 +5335,14 @@
 .asset-track-app .asset-track-category-table th:nth-child(5), .asset-track-app .asset-track-category-table td:nth-child(5) { width: 17%; }
 .asset-track-app .asset-track-category-table th:nth-child(6), .asset-track-app .asset-track-category-table td:nth-child(6) { width: 17%; min-width: 0; }
 .asset-track-app .asset-track-category-table .asset-track-category-actions { display: table-cell; white-space: normal; }
-.asset-track-category-action-group { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
-.asset-track-app .asset-track-category-table .asset-track-category-action-group > button { flex: 0 1 auto; width: auto; min-width: 0; padding: 6px 8px; margin: 0; font-size: var(--font-ui-smaller); white-space: nowrap; }
+.asset-track-category-action-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 5px; }
+.asset-track-app .asset-track-category-table .asset-track-category-action-group > button { width: 100%; min-width: 0; min-height: var(--input-height); height: auto; padding: 4px; margin: 0; font-size: var(--font-ui-smaller); white-space: normal; overflow-wrap: anywhere; }
 .asset-track-action-short { display: none; }
 @media (max-width: 1100px) {
   .asset-track-action-full { display: none; }
   .asset-track-action-short { display: inline; }
 }
 @media (max-width: 700px) {
-  .asset-track-app .asset-track-category-table th:nth-child(2), .asset-track-app .asset-track-category-table td:nth-child(2) { width: 33%; }
-  .asset-track-app .asset-track-category-table th:nth-child(5), .asset-track-app .asset-track-category-table td:nth-child(5) { width: 15%; }
-  .asset-track-app .asset-track-category-table th:nth-child(6), .asset-track-app .asset-track-category-table td:nth-child(6) { width: 22%; }
-  .asset-track-category-action-group { gap: 3px; }
-  .asset-track-app .asset-track-category-table .asset-track-category-action-group > button { padding: 6px; }
   .asset-track-native-modal .modal-content { padding: 12px 16px; }
 }
 .asset-track-rule-table-scroll { container-type: inline-size; }
@@ -5341,10 +5350,14 @@
   .asset-track-category-action-group .asset-track-action-full { display: none; }
   .asset-track-category-action-group .asset-track-action-short { display: inline; }
 }
-@container (max-width: 620px) {
-  .asset-track-app .asset-track-category-table th:nth-child(2), .asset-track-app .asset-track-category-table td:nth-child(2) { width: 33%; }
-  .asset-track-app .asset-track-category-table th:nth-child(5), .asset-track-app .asset-track-category-table td:nth-child(5) { width: 15%; }
+@container (max-width: 740px) {
+  .asset-track-app .asset-track-category-table th:nth-child(2), .asset-track-app .asset-track-category-table td:nth-child(2) { width: 30%; }
+  .asset-track-app .asset-track-category-table th:nth-child(3), .asset-track-app .asset-track-category-table td:nth-child(3) { width: 9%; }
+  .asset-track-app .asset-track-category-table th:nth-child(4), .asset-track-app .asset-track-category-table td:nth-child(4) { width: 7%; }
+  .asset-track-app .asset-track-category-table th:nth-child(5), .asset-track-app .asset-track-category-table td:nth-child(5) { width: 14%; }
   .asset-track-app .asset-track-category-table th:nth-child(6), .asset-track-app .asset-track-category-table td:nth-child(6) { width: 22%; }
+  .asset-track-category-action-group { gap: 3px; }
+  .asset-track-app .asset-track-category-table .asset-track-category-action-group > button { padding-inline: 3px; }
 }
 
 /* Simplified rule, month and merge tasks share the native modal surface. */
@@ -5590,6 +5603,18 @@
 .asset-track-ledger-form label { display: grid; gap: var(--size-4-1); }
 .asset-track-ledger-form select,
 .asset-track-ledger-form input:not([type="checkbox"]) { width: 100%; }
+/* Obsidian positions the native date indicator on the left; keep it clear
+   of the editable date segments in the ledger modal's responsive grid. */
+.asset-track-ledger-modal .asset-track-ledger-form input[type="date"] {
+  min-width: 0;
+  box-sizing: border-box;
+  padding-inline-start: var(--size-4-2);
+  padding-inline-end: var(--size-4-8);
+}
+.asset-track-ledger-modal .asset-track-ledger-form input[type="date"]::-webkit-calendar-picker-indicator {
+  inset-inline-start: auto;
+  inset-inline-end: var(--size-4-2);
+}
 .asset-track-ledger-tag-options { display: flex; flex-wrap: wrap; gap: var(--size-4-2) var(--size-4-3); margin-top: var(--size-4-1); }
 .asset-track-ledger-tag-options label,
 .asset-track-ledger-form .asset-track-ledger-check { display: flex; align-items: center; }
@@ -5847,14 +5872,13 @@
 .asset-track-rule-details col.asset-track-rule-id-col { width: 11%; }
 .asset-track-rule-details col.asset-track-rule-type-col { width: 11%; }
 .asset-track-rule-details col.asset-track-rule-amount-col { width: 17%; }
-.asset-track-ledger-scroll .asset-track-rule-details thead button.asset-track-sort,
-.asset-track-ledger-scroll .asset-track-rule-details thead button.asset-track-sort-static:hover {
-  background: transparent;
-  box-shadow: none;
-}
+.asset-track-ledger-scroll .asset-track-ledger-table td.asset-track-ledger-count,
 .asset-track-rule-group-scroll .asset-track-rule-groups td.asset-track-rule-label,
-.asset-track-rule-group-scroll .asset-track-rule-groups td.asset-track-rule-category,
-.asset-track-rule-group-scroll .asset-track-rule-details td.asset-track-rule-keyword { text-align: start; }
+.asset-track-rule-group-scroll .asset-track-rule-groups td.asset-track-rule-category { text-align: center; }
+.asset-track-ledger-table td.asset-track-ledger-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .asset-track-rule-label { font-weight: var(--font-medium); }
 .asset-track-rule-group-scroll .asset-track-rule-groups > tbody > tr.is-open > td {
   background: var(--background-modifier-hover);
@@ -5980,6 +6004,9 @@
 }
 
 .asset-track-analysis-visual {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s);
   padding: var(--size-4-2) var(--size-4-3);
@@ -6028,22 +6055,36 @@
   font-size: var(--font-ui-smaller, 12px);
 }
 
+.asset-track-analysis-visual > :not(.asset-track-analysis-chart-frame) { flex: 0 0 auto; }
+.asset-track-analysis-chart-frame {
+  flex: 1 0 auto;
+  min-inline-size: 0;
+  block-size: 11rem;
+}
+.asset-track-analysis-chart-frame.is-share {
+  block-size: clamp(10rem, 64cqi, 22rem);
+  min-block-size: 10rem;
+}
+.asset-track-analysis-visual .asset-track-analysis-pie-legend,
+.asset-track-analysis-visual .asset-track-analysis-axis-label,
+.asset-track-analysis-visual .recharts-cartesian-axis-tick-value,
+.asset-track-analysis-visual .recharts-default-tooltip {
+  font-family: var(--font-interface);
+  font-size: max(14px, var(--font-ui-small));
+}
+.asset-track-analysis-pie-legend span { overflow-wrap: anywhere; }
+
 .asset-track-analysis-visual > .asset-track-analysis-note {
   margin: var(--size-4-2) 0;
   font-size: inherit;
 }
 
 .asset-track-analysis-visual .asset-track-analysis-tabs button,
-.asset-track-analysis :is(.recharts-cartesian-axis-tick-value, .recharts-legend-item-text,
+.asset-track-analysis-trend-chart :is(.recharts-cartesian-axis-tick-value, .recharts-legend-item-text,
   .recharts-default-tooltip) {
   font-family: var(--font-interface);
   font-size: var(--font-ui-smaller, 12px);
 }
-.asset-track-analysis-projects { max-height: 54vh; overflow: auto; }
-.asset-track-analysis-projects details { border-bottom: 1px solid var(--background-modifier-border); padding: var(--size-4-2); }
-.asset-track-analysis-projects summary { cursor: pointer; }
-.asset-track-analysis-projects summary strong { float: right; }
-.asset-track-analysis-detail-actions { display: flex; justify-content: flex-end; margin-top: var(--size-4-3); }
 
 @container asset-track-pane (max-width: 750px) {
   .asset-track-analysis.asset-track-fit-page > .asset-track-analysis-cards {
@@ -6120,4 +6161,786 @@
   .asset-track-assets-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Numeric values align to the end; column headers stay centered above their own cell. */
+.asset-track-ledger-scroll .asset-track-ledger-table td.asset-track-ledger-number,
+.asset-track-app .asset-track-assets-table td.asset-track-balance-column,
+.asset-track-app .asset-track-history-group-table td:is(.asset-track-count-column, .asset-track-count-cell, .asset-track-amount-column, .asset-track-amount-cell),
+.asset-track-app .asset-track-history-detail-table td:is(.asset-track-amount-column, .asset-track-amount-cell),
+.asset-track-rule-history-modal :is(.asset-track-history-category-table, .asset-track-history-detail-table, .asset-track-product-rename-table)
+  td:is(.asset-track-count-column, .asset-track-count-cell, .asset-track-amount-column, .asset-track-amount-cell) {
+  padding-inline: 5px clamp(8px, 1vw, 14px);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.asset-track-sort-header-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+.asset-track-sort-label { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.asset-track-sort-mark { grid-column: 3; justify-self: start; padding-inline-start: .12em; white-space: nowrap; }
+
+.asset-track-app .asset-track-ledger-table .asset-track-ledger-number .asset-track-ledger-inline-input[type="number"],
+.asset-track-app .asset-track-assets-table .asset-track-balance-column input[type="number"] {
+  padding-inline-end: 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.asset-track-history-item-editor .asset-track-history-item-editor-section--name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.asset-track-history-item-editor .asset-track-product-rename-content > p:first-child {
+  margin-block-start: 0;
+}
+
 .asset-track-settings .asset-track-settings-backup-inline { display: block; padding-inline: 0; }
+
+/* Ledger reports use their own reading flow within the analysis pane. */
+.asset-track-report-tabs { display: flex; gap: var(--size-4-2); }
+.asset-track-report-tabs .is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.asset-track-report {
+  display: grid;
+  gap: var(--size-4-3);
+  min-width: 0;
+  padding-bottom: var(--size-4-4);
+}
+.asset-track-report-hero, .asset-track-report-panel {
+  min-width: 0;
+  padding: var(--size-4-4);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.asset-track-report-hero {
+  border-top: 3px solid var(--interactive-accent);
+  display: grid;
+  gap: var(--size-4-3);
+}
+.asset-track-report :is(h2, h3, p) { margin: 0; }
+.asset-track-report-hero h2 { font-size: clamp(1.6rem, 4cqi, 2.6rem); line-height: 1.15; }
+.asset-track-report-hero p, .asset-track-report-section-heading > span, .asset-track-report-legend { color: var(--text-muted); }
+.asset-track-report-totals, .asset-track-report-ranks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--size-4-3);
+}
+.asset-track-report-totals > :is(div, button) {
+  display: grid;
+  justify-items: start;
+  gap: var(--size-2-2);
+  padding: var(--size-4-3);
+  min-width: 0;
+  height: auto;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+}
+.asset-track-report-totals strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.15rem, 2.65cqi, 1.9rem);
+  font-variant-numeric: tabular-nums;
+}
+.asset-track-report .asset-track-report-finding {
+  text-align: start;
+  white-space: normal;
+  justify-content: flex-start;
+  background: var(--background-primary);
+  color: var(--text-accent);
+  height: auto;
+  padding: var(--size-4-2) var(--size-4-3);
+}
+.asset-track-report-section-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+.asset-track-report-calendar, .asset-track-report-representatives {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
+  gap: var(--size-4-3);
+  margin-top: var(--size-4-3);
+}
+.asset-track-report-month { max-width: 24rem; width: 100%; }
+.asset-track-report-month > div:first-child { display: flex; justify-content: space-between; gap: var(--size-4-1); }
+.asset-track-report-month small, .asset-track-report-weekday { color: var(--text-muted); }
+.asset-track-report-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: var(--size-2-2);
+}
+.asset-track-report-days > :is(button, span) {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 1.25rem;
+  padding: 0;
+  height: auto;
+  text-align: center;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+.asset-track-report-days > button, .asset-track-report-legend i { box-shadow: none; background: var(--background-primary); }
+.asset-track-report :is(button, i)[data-level="1"] { background: color-mix(in srgb, var(--interactive-accent) 20%, var(--background-primary)); }
+.asset-track-report :is(button, i)[data-level="2"] { background: color-mix(in srgb, var(--interactive-accent) 42%, var(--background-primary)); }
+.asset-track-report :is(button, i)[data-level="3"] { background: var(--interactive-accent); color: var(--text-on-accent); }
+.asset-track-report-days > button:hover { outline: 1px solid var(--text-accent); }
+.asset-track-report-missing { color: var(--text-muted); border: 1px dashed var(--background-modifier-border); border-radius: var(--radius-s); }
+.asset-track-report-representatives > div { display: grid; gap: var(--size-2-2); align-content: start; min-width: 0; }
+.asset-track-report-representatives button { display: grid; justify-items: start; }
+.asset-track-report :is(li, .asset-track-report-representatives) button {
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  background: var(--background-primary);
+}
+.asset-track-report-ranks ol { margin: var(--size-4-2) 0; padding-inline-start: 1.5em; }
+.asset-track-report-ranks :is(li, summary) { color: var(--text-muted); }
+.asset-track-report-ranks li + li { margin-top: var(--size-2-2); }
+.asset-track-report-ranks li button { display: flex; width: 100%; justify-content: space-between; }
+.asset-track-report-ranks summary { cursor: pointer; }
+
+.asset-track-overview-detail-row > td { background: var(--background-secondary); }
+.asset-track-overview-detail { padding: var(--size-4-2); }
+.asset-track-overview-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-2);
+}
+.asset-track-overview-related button[aria-pressed="true"] {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.asset-track-report-legend, .asset-track-report-legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-1); }
+.asset-track-report-legend { gap: var(--size-4-2); font-size: var(--font-ui-smaller); }
+.asset-track-report-legend i { width: 0.85rem; height: 0.85rem; border-radius: var(--radius-s); }
+.asset-track-history-group-table--overview > :is(thead, tbody) > tr > :is(.asset-track-amount-cell, .asset-track-amount-column) {
+  width: 7rem;
+}
+.asset-track-history-group-table--overview > :is(thead, tbody) > tr > :is(.asset-track-actions-cell, th:last-child) {
+  width: 7rem;
+}
+.asset-track-history-group-table--overview > :is(thead, tbody) > tr > :is(.asset-track-date-cell, .asset-track-date-column) {
+  width: 7rem;
+}
+.asset-track-overview-detail .asset-track-history-detail-table { width: 100%; }
+/* The compact project overview uses semantic columns, not the old date/type widths. */
+.asset-track-history-group-table--project > :is(thead, tbody) > tr:not(.asset-track-overview-detail-row) > :first-child {
+  width: 34%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.asset-track-history-group-table--project > :is(thead, tbody) > tr > :nth-child(2) { width: auto; }
+.asset-track-history-group-table--project > :is(thead, tbody) > tr > :is(.asset-track-count-column, .asset-track-count-cell) { width: clamp(3rem, 9cqi, 5rem); }
+.asset-track-app .asset-track-history-group-table--project > tbody > tr > td.asset-track-count-cell {
+  text-align: center;
+  padding-inline: 5px;
+}
+.asset-track-history-group-table--project > :is(thead, tbody) > tr > :is(.asset-track-amount-column, .asset-track-amount-cell) { width: clamp(5rem, 15cqi, 8rem); }
+.asset-track-project-flow-badge {
+  display: inline-block;
+  margin-inline-start: var(--size-4-2);
+  padding: 0 var(--size-4-1);
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+.asset-track-overview-latest { margin: 0 0 var(--size-4-2); color: var(--text-muted); }
+.asset-track-history-group-scroll .asset-track-overview-entry-scroll { overflow-x: auto; }
+.asset-track-history-group-scroll .asset-track-overview-entry-scroll > .asset-track-history-detail-table { min-width: 39rem; }
+.asset-track-history-group-table--project > tbody > tr.asset-track-overview-detail-row > td { width: auto; }
+
+/* Monthly settlement and asset snapshot. */
+.asset-track-monthly-preview {
+  display: grid;
+  gap: var(--size-4-4);
+  min-width: 0;
+}
+
+.asset-track-monthly-preview :is(.asset-track-monthly-overview, .asset-track-monthly-assets) {
+  display: grid;
+  gap: var(--size-4-2);
+  min-width: 0;
+}
+
+.asset-track-monthly-preview :is(.asset-track-monthly-overview, .asset-track-monthly-assets) > h3 {
+  margin: 0;
+  font-size: var(--font-ui-small);
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.asset-track-monthly-preview .asset-track-analysis-cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--size-4-3);
+  margin: 0;
+}
+
+.asset-track-monthly-preview .asset-track-monthly-overview .asset-track-analysis-card {
+  padding: var(--size-4-3);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+
+.asset-track-monthly-preview .asset-track-monthly-overview .asset-track-analysis-card:last-child {
+  border-inline-start: 3px solid var(--interactive-accent);
+}
+
+.asset-track-monthly-preview .asset-track-monthly-overview .asset-track-analysis-card strong {
+  font-size: clamp(1.1rem, 2.65cqi, 1.8rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.asset-track-monthly-preview .asset-track-monthly-assets .asset-track-analysis-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  gap: 0;
+}
+
+.asset-track-monthly-preview .asset-track-monthly-assets .asset-track-analysis-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: var(--size-4-2) var(--size-4-3);
+}
+
+.asset-track-monthly-preview .asset-track-monthly-assets .asset-track-analysis-card + .asset-track-analysis-card {
+  border-inline-start: 1px solid var(--background-modifier-border);
+}
+
+.asset-track-monthly-preview > .asset-track-analysis-page-tabs {
+  align-self: start;
+  justify-self: start;
+  padding: 3px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.asset-track-monthly-preview .asset-track-analysis-tabs button {
+  box-shadow: none;
+  transform: none;
+}
+
+.asset-track-analysis-dimension-workspace {
+  background: var(--background-primary);
+}
+
+.asset-track-analysis-dimension-workspace .asset-track-analysis-workspace-heading {
+  padding: var(--size-4-3);
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin-bottom: var(--size-4-3);
+}
+
+.asset-track-analysis-dimension-workspace .asset-track-analysis-tabs button[aria-pressed="true"] {
+  background: var(--background-modifier-active-hover);
+  color: var(--text-normal);
+}
+
+.asset-track-analysis-spending-table td:not(:first-child) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.asset-track-analysis-spending-table :is(th, td):first-child {
+  text-align: center;
+}
+
+.asset-track-analysis-spending-table td {
+  padding-block: var(--size-4-1);
+}
+
+@container asset-track-pane (max-width: 760px) {
+  .asset-track-monthly-preview .asset-track-monthly-overview .asset-track-analysis-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container asset-track-pane (max-width: 450px) {
+  .asset-track-monthly-preview .asset-track-monthly-assets .asset-track-analysis-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .asset-track-monthly-preview .asset-track-monthly-assets .asset-track-analysis-card + .asset-track-analysis-card {
+    border-inline-start: 0;
+    border-top: 1px solid var(--background-modifier-border);
+  }
+}
+
+/* Keep every category drilldown the same width, independent of its label. */
+.asset-track-analysis-spending-table .asset-track-analysis-drilldown {
+  display: grid;
+  grid-template-columns: 1em minmax(0, 1fr) 1em;
+  align-items: center;
+  gap: var(--size-4-2);
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: var(--input-height);
+  box-sizing: border-box;
+  padding: var(--size-4-1) var(--size-4-2);
+  text-align: center;
+  white-space: normal;
+}
+
+.asset-track-analysis-spending-table .asset-track-analysis-drilldown-label {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.asset-track-analysis-spending-table .asset-track-analysis-drilldown-arrow {
+  grid-column: 3;
+  justify-self: end;
+  color: var(--text-muted);
+}
+
+/* Give the right-aligned monetary columns a slightly wider edge gutter. */
+.asset-track-analysis-spending-table tbody td.asset-track-ledger-number {
+  padding-inline-end: clamp(0.625rem, 1.45cqi, 1rem);
+}
+
+/* Analysis drilldown: shared overview and transaction list. */
+.asset-track-analysis-transactions-modal.asset-track-analysis-detail {
+  width: min(52rem, 94vw);
+  max-width: 94vw;
+}
+
+.asset-track-analysis-detail .modal-content {
+  display: grid;
+  gap: var(--size-4-3);
+}
+
+.asset-track-analysis-detail-overview {
+  display: grid;
+  grid-template-columns: 1.15fr .8fr 1.15fr;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.asset-track-analysis-detail-metric {
+  display: grid;
+  gap: var(--size-4-1);
+  min-width: 0;
+  padding: var(--size-4-3);
+}
+
+.asset-track-analysis-detail-metric + .asset-track-analysis-detail-metric {
+  border-inline-start: 1px solid var(--background-modifier-border);
+}
+
+.asset-track-analysis-detail-metric > span,
+.asset-track-analysis-detail-note { color: var(--text-muted); font-size: var(--font-ui-small); }
+.asset-track-analysis-detail-metric > strong { font-size: var(--font-ui-medium); overflow-wrap: anywhere; }
+.asset-track-analysis-detail-note { margin: 0; }
+
+.asset-track-analysis-detail-list {
+  max-height: 54vh;
+  overflow: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.asset-track-analysis-detail-list table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 0;
+  font-size: var(--font-ui-small);
+}
+
+.asset-track-analysis-detail-list :is(th, td) {
+  padding: var(--size-4-2) var(--size-4-3);
+  text-align: start;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.asset-track-analysis-detail-list thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--background-secondary);
+}
+.asset-track-analysis-detail-list thead th:first-child { width: 23%; }
+.asset-track-analysis-detail-list thead th:nth-child(2) { width: 26%; }
+.asset-track-analysis-detail-list thead th { text-align: center; }
+.asset-track-analysis-detail-list td:last-child { text-align: end; font-variant-numeric: tabular-nums; }
+.asset-track-analysis-detail-list tbody > tr:last-child > td { border-bottom: 0; }
+.asset-track-analysis-detail-list tr[hidden] { display: none; }
+
+.asset-track-analysis-detail-list .asset-track-analysis-detail-group td {
+  background: var(--background-secondary);
+  padding-block: var(--size-2-1);
+}
+
+.asset-track-analysis-detail-group button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: var(--input-height);
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-2-1) 0;
+  box-shadow: none;
+  transform: none;
+  background: transparent;
+  text-align: start;
+  white-space: normal;
+}
+.asset-track-analysis-detail-group button:hover { background: var(--background-modifier-hover); }
+.asset-track-analysis-detail-group button > :nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.asset-track-analysis-detail-group button > strong {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+.asset-track-analysis-detail-group button > :is(strong, small) { flex-shrink: 0; }
+.asset-track-analysis-detail-group button > small,
+.asset-track-analysis-detail-chevron { color: var(--text-muted); }
+.asset-track-analysis-detail-group button[aria-expanded="true"] .asset-track-analysis-detail-chevron { transform: rotate(90deg); }
+
+@media (max-width: 600px) {
+  .asset-track-analysis-detail-metric,
+  .asset-track-analysis-detail-list :is(th, td) { padding-inline: var(--size-4-2); }
+  .asset-track-analysis-detail-list thead th:first-child { width: 23%; }
+  .asset-track-analysis-detail-list thead th:nth-child(2) { width: 24%; }
+}
+
+/* Shared annual and monthly ledger report: hero, calendar, then item tables. */
+.asset-track-report {
+  container: asset-track-report / inline-size;
+  gap: var(--size-4-4);
+}
+
+.asset-track-report .asset-track-report-heading {
+  display: grid;
+  gap: var(--size-4-1);
+}
+
+.asset-track-report .asset-track-report-heading h2 {
+  font-variant-numeric: tabular-nums;
+}
+
+.asset-track-report .asset-track-report-totals {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.asset-track-report .asset-track-report-totals > .asset-track-report-metric {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  box-shadow: none;
+  border: 1px solid var(--background-modifier-border);
+  text-align: start;
+  padding-inline-end: var(--size-4-6);
+}
+
+.asset-track-report .asset-track-report-metric:disabled { opacity: 1; }
+.asset-track-report .asset-track-report-metric:disabled > span { color: var(--text-muted); }
+
+.asset-track-report .asset-track-report-metric > .asset-track-report-chevron {
+  position: absolute;
+  inset-inline-end: var(--size-4-3);
+  top: var(--size-4-3);
+}
+
+.asset-track-report-number,
+.asset-track-report-detail-metric > strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.asset-track-report-number[data-tone="credit"] { color: var(--color-red); }
+.asset-track-report-number[data-tone="debit"] { color: var(--color-green); }
+
+.asset-track-report-coverage {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--size-4-1) var(--size-4-4);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.asset-track-report-coverage strong { color: var(--text-normal); }
+
+.asset-track-report .asset-track-report-finding {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+.asset-track-report-chevron {
+  color: var(--text-muted);
+  font-size: var(--font-ui-medium);
+}
+
+.asset-track-report .asset-track-report-calendar {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  align-items: stretch;
+}
+
+.asset-track-report--monthly .asset-track-report-calendar { grid-template-columns: minmax(0, 23rem); }
+.asset-track-report--annual .asset-track-report-calendar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.asset-track-report .asset-track-report-month {
+  box-sizing: border-box;
+  max-width: none;
+  min-width: 0;
+  padding: var(--size-4-2);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+}
+
+.asset-track-report .asset-track-report-month[data-recorded="true"] { background: var(--background-primary); }
+.asset-track-report .asset-track-report-month[data-recorded="true"] .asset-track-report-days > button[data-level="0"] {
+  background: var(--background-secondary);
+}
+
+.asset-track-report .asset-track-report-month[data-recorded="false"] {
+  border-style: dashed;
+}
+
+.asset-track-report .asset-track-report-days :is(button, span) { width: 100%; }
+.asset-track-report .asset-track-report-days > .asset-track-report-missing { border: none; opacity: .6; }
+
+.asset-track-report .asset-track-report-representatives {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.asset-track-report--monthly .asset-track-report-representatives { grid-template-columns: minmax(0, 23rem); }
+
+.asset-track-report .asset-track-report-representatives > section {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--size-4-1);
+  min-width: 0;
+  padding: var(--size-4-2);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+}
+
+.asset-track-report-representatives > section[data-state="missing"] { border-style: dashed; }
+.asset-track-report-representatives > section > span {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.asset-track-report .asset-track-report-representatives button,
+.asset-track-report .asset-track-report-rank-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) 0.75em;
+  align-items: center;
+  justify-items: stretch;
+  gap: var(--size-4-2);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--input-height);
+  height: auto;
+  padding: var(--size-4-2) var(--size-4-3);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+
+.asset-track-report .asset-track-report-representatives button > strong,
+.asset-track-report .asset-track-report-rank-name { min-width: 0; }
+
+.asset-track-report .asset-track-report-representatives button > .asset-track-report-number,
+.asset-track-report .asset-track-report-rank-row > .asset-track-report-number {
+  text-align: end;
+}
+
+.asset-track-report .asset-track-report-rank h4,
+.asset-track-report .asset-track-report-review h3 { margin: 0; }
+
+.asset-track-report .asset-track-report-rank p {
+  margin-block-start: var(--size-4-2);
+  color: var(--text-muted);
+}
+
+.asset-track-report .asset-track-report-review {
+  display: grid;
+  min-width: 0;
+  gap: var(--size-4-3);
+}
+
+.asset-track-report .asset-track-report-ranks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: stretch;
+}
+
+.asset-track-report .asset-track-report-rank-row:hover,
+.asset-track-report .asset-track-report-representatives button:hover,
+.asset-track-report .asset-track-report-metric:not(:disabled):hover { background: var(--background-modifier-hover); }
+
+.asset-track-report .asset-track-report-unassigned {
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+
+@container asset-track-report (max-width: 850px) {
+  .asset-track-report--annual .asset-track-report-calendar,
+  .asset-track-report--annual .asset-track-report-representatives { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@container asset-track-report (max-width: 640px) {
+  .asset-track-report--annual .asset-track-report-calendar,
+  .asset-track-report--annual .asset-track-report-representatives { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container asset-track-report (max-width: 370px) {
+  .asset-track-report--annual .asset-track-report-calendar,
+  .asset-track-report--annual .asset-track-report-representatives,
+  .asset-track-report .asset-track-report-totals { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Report drilldown follows the existing compact analysis modal. */
+.asset-track-analysis-transactions-modal.asset-track-report-detail {
+  width: min(56rem, 94vw);
+  max-width: 94vw;
+}
+
+.asset-track-report-detail .modal-content {
+  display: grid;
+  min-width: 0;
+  gap: var(--size-4-3);
+}
+
+.asset-track-report-detail-overview {
+  display: grid;
+  grid-template-columns: 1.15fr .8fr 1.15fr;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.asset-track-report-detail-metric {
+  display: grid;
+  gap: var(--size-4-1);
+  min-width: 0;
+  padding: var(--size-4-3);
+}
+
+.asset-track-report-detail-metric + .asset-track-report-detail-metric { border-inline-start: 1px solid var(--background-modifier-border); }
+.asset-track-report-detail-metric > span,
+.asset-track-report-detail-note { color: var(--text-muted); font-size: var(--font-ui-small); }
+.asset-track-report-detail-metric > strong { font-size: var(--font-ui-medium); overflow-wrap: anywhere; }
+.asset-track-report-detail-note { margin: 0; }
+
+.asset-track-report-detail-list {
+  min-width: 0;
+  max-height: 54vh;
+  overflow: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.asset-track-report-detail-list table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 0;
+  font-size: var(--font-ui-small);
+}
+
+.asset-track-report-detail-list :is(th, td) {
+  text-align: start;
+  padding: var(--size-4-2) var(--size-4-3);
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.asset-track-report-detail-list thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--background-secondary);
+}
+
+.asset-track-report-detail-list th.asset-track-report-detail-col-date { width: 17%; }
+.asset-track-report-detail-list th.asset-track-report-detail-col-item { width: 21%; }
+.asset-track-report-detail-list th.asset-track-report-detail-col-amount { width: 17%; }
+.asset-track-report-detail-list thead th { text-align: center; }
+.asset-track-report-detail-list td.asset-track-report-detail-col-amount { text-align: end; font-variant-numeric: tabular-nums; }
+.asset-track-report-detail-list tr[hidden] { display: none; }
+.asset-track-report-detail-list tbody:last-child > tr:last-child > td { border-bottom: 0; }
+
+.asset-track-report-detail-list .asset-track-report-detail-group th {
+  background: var(--background-secondary);
+  padding-block: var(--size-2-1);
+}
+
+.asset-track-report-detail-group button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: var(--input-height);
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-2-1) 0;
+  box-shadow: none;
+  background: transparent;
+  text-align: start;
+  white-space: normal;
+}
+
+.asset-track-report-detail-group button:hover { background: var(--background-modifier-hover); }
+.asset-track-report-detail-group button > strong { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.asset-track-report-detail-group button > small,
+.asset-track-report-detail-chevron,
+.asset-track-report-detail-compact-meta { color: var(--text-muted); }
+.asset-track-report-detail-group button[aria-expanded="true"] .asset-track-report-detail-chevron { transform: rotate(90deg); }
+.asset-track-report-detail-compact-meta { display: none; }
+
+@media (max-width: 620px) {
+  .asset-track-report-detail-metric,
+  .asset-track-report-detail-list :is(th, td) { padding-inline: var(--size-4-2); }
+  .asset-track-report-detail-list th.asset-track-report-detail-col-date { width: 25%; }
+  .asset-track-report-detail-list th.asset-track-report-detail-col-item { width: 49%; }
+  .asset-track-report-detail-list th.asset-track-report-detail-col-amount { width: 26%; }
+  .asset-track-report-detail-list .asset-track-report-detail-col-meta { display: none; }
+  .asset-track-report-detail-compact-meta { display: block; margin-block-start: var(--size-4-1); }
+}
+
+@media (max-width: 430px) {
+  .asset-track-report-detail-overview { grid-template-columns: 1.45fr .65fr 1fr; }
+  .asset-track-report-detail-metric > strong { font-size: var(--font-ui-small); }
+  .asset-track-report-detail-list th.asset-track-report-detail-col-date { width: 29%; }
+  .asset-track-report-detail-list th.asset-track-report-detail-col-item { width: 45%; }
+  .asset-track-report-detail-list td.asset-track-report-detail-col-date {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-size: var(--font-ui-smaller);
+  }
+}

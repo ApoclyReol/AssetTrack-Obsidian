@@ -1,3 +1,4 @@
+import type { ProjectRenamePreview, ProjectRenameQuery, ProjectRenameRequest, ProjectRenameResult } from "../types/projectRename";
 import type { StatementResult } from "../types/statement";
 import type {
   AccountDefinition,
@@ -10,7 +11,7 @@ import type {
   TaxonomyWorkspace
 } from "../types/configuration";
 import type {
-  AnnualOverview
+  AnnualOverview, LedgerReportData
 } from "../types/analysis";
 import type {
   CategoryBackfillPreview,
@@ -30,6 +31,7 @@ import type {
   CurrentAsset,
   DebtEdit,
   FixedAsset,
+  MonthDeletionPreview,
   MonthSectionSaveRequest,
   MonthOverview,
   RuleApplicationResult,
@@ -84,7 +86,8 @@ export interface MonthEditorPort extends RuleLookupPort, RuleWritePort {
   statementRuleSource?: (id: number, sourceRow: number) =>
     Promise<Pick<Transaction, "product" | "counterparty" | "amount" | "unified_product_name"> | null>;
   month(month: string): Promise<MonthWorkspace>;
-  deleteMonth(month: string, revision: number): Promise<Record<string, unknown>>;
+  previewMonthDeletion(month: string): Promise<MonthDeletionPreview>;
+  deleteMonth(month: string, revision: number, expectedDebtImpact?: number): Promise<Record<string, unknown>>;
   saveMonth(month: string, payload: MonthSaveRequest): Promise<MonthWorkspace>;
   saveMonthSection(month: string, payload: MonthSectionSaveRequest): Promise<MonthWorkspace>;
   editTransaction(month: string, revision: number, edit: TransactionEdit): Promise<MonthWorkspace>;
@@ -107,6 +110,8 @@ export interface MonthEditorPort extends RuleLookupPort, RuleWritePort {
 }
 
 export interface ConfigurationEditorPort extends RuleLookupPort, RuleWritePort {
+  previewProjectRename?: (query: ProjectRenameQuery) => Promise<ProjectRenamePreview>;
+  applyProjectRename?: (request: ProjectRenameRequest) => Promise<ProjectRenameResult>;
   previewCategoryRemoval?: (sourceKey: string, targetKey?: string) => Promise<CategoryRemovalPreview>;
   applyCategoryRemoval?: (preview: CategoryRemovalPreview) => Promise<void>;
   taxonomy?: () => Promise<TaxonomyWorkspace>;
@@ -159,6 +164,7 @@ export interface EditorShellPort
 }
 
 export interface AnalysisPort {
+  ledgerReport(period: string): Promise<LedgerReportData>;
   annual(year: string): Promise<AnnualOverview>;
   monthOverview(month: string): Promise<MonthOverview>;
 }

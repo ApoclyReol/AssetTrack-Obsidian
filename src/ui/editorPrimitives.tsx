@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { scalarText } from "../domain/text";
 import { businessLabel, displayError, fieldLabel, getLocale, t } from "../i18n";
 import { transactionBlockNumber } from "./analysisModel";
+import { SortHeaderText } from "./TablePrimitives";
 import type {
   Transaction
 } from "../types/transactions";
@@ -123,7 +124,7 @@ export function SortButton({
   onSort: (next: SortState) => void;
 }) {
   const mark =
-    sort?.key === field ? (sort.direction === "asc" ? " ↑" : " ↓") : "";
+    sort?.key === field ? (sort.direction === "asc" ? "↑" : "↓") : undefined;
   const active = sort?.key === field;
   return (
     <button
@@ -139,8 +140,7 @@ export function SortButton({
       }
       onClick={() => onSort(toggleSort(sort, field))}
     >
-      {label}
-      {mark}
+      <SortHeaderText label={label} mark={mark} />
     </button>
   );
 }

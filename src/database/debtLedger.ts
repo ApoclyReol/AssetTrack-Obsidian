@@ -23,6 +23,32 @@ export function writeDebtEdit(db: DatabaseSync, month: string, edit: DebtEdit): 
     return;
   }
 
+  if (edit.action === "clear-legacy-settlement") {
+    if (!loan || !boolean(loan.is_paid) || text(loan.paid_date).slice(0, 7) !== month) reject("debt.ledger.payment_not_found");
+    db.prepare("UPDATE debt_manager SET is_paid=0, paid_date=NULL WHERE id=?").run(edit.id);
+    return;
+  }
+
+  if (edit.action === "edit-settlement" || edit.action === "delete-settlement") {
+    const payment = db.prepare("SELECT date,amount FROM debt_repayments WHERE id=? AND debt_id=?")
+      .get(edit.repayment_id, edit.id);
+    if (!loan || !payment || text(payment.date).slice(0, 7) !== month) reject("debt.ledger.payment_not_found");
+    if (edit.action === "delete-settlement") {
+      db.prepare("DELETE FROM debt_repayments WHERE id=?").run(edit.repayment_id);
+      return;
+    }
+    const date = normalizeDate(edit.date, month);
+    if (date !== edit.date || date.slice(0, 7) !== month || date < text(loan.start_date)) reject("debt.ledger.date");
+    const cents = positiveAmountCents(edit.amount);
+    if (cents === null) reject("debt.ledger.amount");
+    const available = Math.round(Math.abs(Number(loan.amount)) * 100) - Number(loan.repaid_cents)
+      + Math.round(Number(payment.amount) * 100);
+    if (boolean(loan.is_paid) || cents > available) reject("debt.ledger.overpayment");
+    // Preserve the source file and original source-row reference on corrections.
+    db.prepare("UPDATE debt_repayments SET date=?, amount=? WHERE id=?").run(date, cents / 100, edit.repayment_id);
+    return;
+  }
+
   const date = normalizeDate(edit.date, month);
   if (date !== edit.date || date.slice(0, 7) !== month) reject("debt.ledger.date");
   const cents = positiveAmountCents(edit.amount);

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type {
+  MonthDeletionPreview,
   MonthSection,
   MonthWorkspace
 } from "../../types/month";
@@ -20,7 +21,7 @@ interface MonthEditorHeaderProps {
   reconciliationTolerance: number;
   statusBar?: ReactNode;
   businessTabs?: ReactNode;
-  emptyMonth: boolean;
+  deletionPreview: MonthDeletionPreview | null;
   deleteConfirm: string;
   showDeleteConfirm: boolean;
   onOpenImport: () => void;
@@ -82,7 +83,7 @@ export function MonthEditorHeader({
   reconciliationTolerance,
   statusBar,
   businessTabs,
-  emptyMonth,
+  deletionPreview,
   deleteConfirm,
   showDeleteConfirm,
   onOpenImport,
@@ -102,6 +103,7 @@ export function MonthEditorHeader({
     : reconciliationStatus(monthMetrics.discrepancy, reconciliationTolerance);
   const showAllSections = activeSection === undefined;
   const busy = state.kind === "pending";
+  const deleteBlocked = deletionPreview?.locked || Boolean(deletionPreview?.dependent_months.length);
   const transactionActions = <>
     {importButton(onOpenImport, busy)}
     {onApplyRules && <button type="button" disabled={busy || dirtySections.length > 0 || !canApplyRules}
@@ -225,27 +227,40 @@ export function MonthEditorHeader({
         </div>
       </section>}
 
-      {showDeleteConfirm && !emptyMonth && <section className="asset-track-delete-confirm">
+      {showDeleteConfirm && deletionPreview && <section className="asset-track-delete-confirm" aria-label={t("删除影响", "Deletion impact")}>
         <strong>{t(
           "删除后会清理该月全部数据库事实，且无法在界面中撤销。",
           "Deleting this month removes all of its database records and cannot be undone in the interface."
         )}</strong>
-        <label>
+        <p>{t(
+          `本月借款 ${deletionPreview.loans} 笔，偿还／收回 ${deletionPreview.repayments} 笔，旧版结清 ${deletionPreview.legacy_settlements} 笔。`,
+          `This month: ${deletionPreview.loans} loans, ${deletionPreview.repayments} repayments or recoveries, and ${deletionPreview.legacy_settlements} legacy settlements.`
+        )}</p>
+        {deletionPreview.affected_loans > 0 && <p>{t(
+          `会保留其他月份发起的借款，并重新计算其中 ${deletionPreview.affected_loans} 笔的未结余额。`,
+          `Loans from other months will be retained; ${deletionPreview.affected_loans} outstanding balances will be recalculated.`
+        )}</p>}
+        {deletionPreview.dependent_months.length > 0 && <p role="alert">{t(
+          `不能删除：请先在借款页切换到 ${deletionPreview.dependent_months.join("、")}，处理引用本月借款的偿还或收回记录。`,
+          `Cannot delete. First switch the debt ledger to ${deletionPreview.dependent_months.join(", ")} and resolve the settlements on this month’s loans.`
+        )}</p>}
+        {deletionPreview.locked && <p role="alert">{t("本月已锁定，不能删除。", "This month is locked and cannot be deleted.")}</p>}
+        {!deleteBlocked && <label>
           {t(`输入完整月份 ${month}`, `Enter the full month ${month}`)}
           <input
             autoFocus
             value={deleteConfirm}
             onChange={(event) => onDeleteConfirmChange(event.target.value.trim())}
           />
-        </label>
-        <button
+        </label>}
+        {!deleteBlocked && <button
           type="button"
           className="mod-warning"
           disabled={deleteConfirm !== month || state.kind === "pending"}
           onClick={() => void onDelete()}
         >
           {t(`确认删除 ${month}`, `Confirm deletion of ${month}`)}
-        </button>
+        </button>}
         <button type="button" onClick={onCancelDelete}>
           {t("取消", "Cancel")}
         </button>

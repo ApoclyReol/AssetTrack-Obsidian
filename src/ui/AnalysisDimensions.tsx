@@ -4,18 +4,27 @@ import type { IncomeComparison, SpendingComparison, TransactionAnalysisDrilldown
 import { roundHalfEven } from "../domain/money";
 import { money } from "../domain/moneyFormat";
 import { t } from "../i18n";
+import { SortHeaderText } from "./TablePrimitives";
 import { axis, Empty, INFLOW, OUTFLOW, percent, PIE_COLORS, signed, tooltipMoney } from "./AnalysisPrimitives";
 
 type Dimension = TransactionAnalysisDrilldown["dimension"];
 type SortKey = "name" | "amount" | "previous" | "delta" | "share";
 
-function DifferenceLabel({ x, y, payload }: YAxisTickContentProps) {
+const labelUnits = (char: string) => /^[ -~]$/u.test(char) ? 0.6 : 1;
+
+function DifferenceLabel({ x, y, payload }: YAxisTickContentProps, axisWidth: number) {
   const name = String(payload.value);
-  const units = Array.from(name).reduce((width, char) => width + (/^[ -~]$/u.test(char) ? 0.58 : 1), 0);
-  const fontSize = units * 11 <= 118 ? 11 : 10;
-  return <text x={x} y={y} fill="var(--text-muted)" fontSize={fontSize} textAnchor="end" dominantBaseline="central"
-    textLength={units * fontSize > 118 ? 118 : undefined} lengthAdjust="spacingAndGlyphs">
-    {name}
+  const maxUnits = (axisWidth - 12) / 14;
+  let units = 0;
+  let label = "";
+  for (const char of name) {
+    units += labelUnits(char);
+    if (units > maxUnits) break;
+    label += char;
+  }
+  return <text x={x} y={y} className="asset-track-analysis-axis-label" fill="var(--text-normal)" textAnchor="end" dominantBaseline="central">
+    {label === name ? name : `${label}…`}
+    <title>{name}</title>
   </text>;
 }
 
@@ -28,6 +37,7 @@ export function SpendingAnalysis({ flow, comparison, months, annual = false, onO
   | { flow: "income"; comparison: IncomeComparison | undefined }
 )) {
   const [dimension, setDimension] = useState<Dimension>("category");
+  const [differenceWidth, setDifferenceWidth] = useState(0);
   const [visual, setVisual] = useState<"share" | "difference">("share");
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({ key: "delta", ascending: false });
   const income = flow === "income";
@@ -69,12 +79,15 @@ export function SpendingAnalysis({ flow, comparison, months, annual = false, onO
       `${months.length} months recorded · ${comparable ? `Prior period ${period(previousMonths)} (${previousMonths.length} months)` : "No prior-period data"}`
     )
     : comparable ? t(`与 ${previousMonths[0]} 对比`, `Compared with ${previousMonths[0]}`) : t("上个自然月无数据", "No data for the previous calendar month");
+  const longestLabel = rows.reduce((longest, row) => Math.max(longest,
+    Array.from(row.name).reduce((units, char) => units + labelUnits(char), 0)), 0);
+  const axisWidth = Math.min(184, Math.max(42, Math.floor(differenceWidth * 0.38)), Math.max(42, Math.ceil(longestLabel * 14 + 18)));
   const positiveRows = rows.filter((row) => row.amount > 0);
   const shareNote = income ? t("占比按本期收入总额计算。", "Shares use total income for this period.") : dimension === "category"
     ? t("占比按正向净支出计算，负值保留在表格中。", "Shares use positive net spending. Negative amounts remain in the table.")
     : t("占比按本视图正向金额计算，同一笔流水可能计入多项。", "Shares use positive amounts in this view. A transaction can count in multiple groups.");
   return (
-    <section className="asset-track-analysis-workspace">
+    <section className="asset-track-analysis-workspace asset-track-analysis-dimension-workspace">
       <header className="asset-track-analysis-workspace-heading">
         <div><h3>{income ? t("收入分析", "Income analysis") : t("消费分析", "Spending analysis")}</h3><small>{comparisonDetails}</small></div>
         {!income && <nav className="asset-track-analysis-tabs" aria-label={t("消费维度", "Spending dimension")}>
@@ -92,15 +105,20 @@ export function SpendingAnalysis({ flow, comparison, months, annual = false, onO
                 <button type="button" className="asset-track-sort" aria-pressed={active} disabled={!comparable && (key === "previous" || key === "delta")}
                   title={key === "delta" ? t("按差额绝对值排序", "Sort by magnitude") : undefined}
                   onClick={() => setSort({ key, ascending: active ? !sort.ascending : key === "name" })}>
-                  {label}{active ? (sort.ascending ? " ↑" : " ↓") : ""}
+                  <SortHeaderText label={label} mark={active ? (sort.ascending ? "↑" : "↓") : undefined} />
                 </button>
               </th>;
             })}</tr></thead>
             <tbody>{rows.map((row) => <tr key={row.key}>
-              <td>{onOpenTransactions && (row.hasCurrent || comparable) ? <button type="button" onClick={() =>
-                onOpenTransactions({ dimension: dimensionKey, flow: income ? "income" : undefined,
-                  key: row.key, label: row.name, months: row.hasCurrent ? months : previousMonths })
-              }>{row.name} <span aria-hidden="true">›</span></button> : row.name}</td>
+              <td>{onOpenTransactions && (row.hasCurrent || comparable) ? <button type="button"
+                className="asset-track-analysis-drilldown"
+                onClick={() =>
+                  onOpenTransactions({ dimension: dimensionKey, flow: income ? "income" : undefined,
+                    key: row.key, label: row.name, months: row.hasCurrent ? months : previousMonths })
+                }>
+                <span className="asset-track-analysis-drilldown-label">{row.name}</span>
+                <span className="asset-track-analysis-drilldown-arrow" aria-hidden="true">›</span>
+              </button> : row.name}</td>
               <td className="asset-track-ledger-number">{money(row.amount)}</td>
               <td className="asset-track-ledger-number">{comparable ? money(row.previous) : "—"}</td>
               <td className={`asset-track-ledger-number ${comparable && row.delta !== 0 ? (row.delta > 0 ? "is-increase" : "is-decrease") : ""}`}>
@@ -117,23 +135,30 @@ export function SpendingAnalysis({ flow, comparison, months, annual = false, onO
           </nav>
           {visual === "share" && (positiveRows.length ? <>
             <p className="asset-track-analysis-note">{shareNote}</p>
-            <ResponsiveContainer width="100%" height={152}>
-              <PieChart><Pie data={positiveRows} dataKey="amount" nameKey="name" innerRadius={43} outerRadius={67} />
-                <Tooltip formatter={tooltipMoney} /></PieChart>
-            </ResponsiveContainer>
+            <div className="asset-track-analysis-chart-frame is-share">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+                  <Pie data={positiveRows} dataKey="amount" nameKey="name" cx="50%" cy="50%" innerRadius="53%" outerRadius="88%" isAnimationActive={false} />
+                  <Tooltip formatter={tooltipMoney} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
             <ul className="asset-track-analysis-pie-legend">{positiveRows.map((row) => <li key={row.key}>
               <i style={{ backgroundColor: row.fill }} /> <span>{row.name}</span><strong>{percent(row.share)}</strong></li>)}</ul>
           </> : <Empty text={t("暂无正向金额可以计算占比。", "No positive amounts for a share chart.")} />)}
-          {visual === "difference" && (comparable && rows.length ? <ResponsiveContainer width="100%" height={Math.max(140, rows.length * 25 + 38)}>
+          {visual === "difference" && (comparable && rows.length ? <div className="asset-track-analysis-chart-frame is-difference" style={{ minBlockSize: Math.max(140, rows.length * 29 + 38) }}>
+            <ResponsiveContainer width="100%" height="100%" onResize={(width) => setDifferenceWidth(width)}>
             <BarChart layout="vertical" data={rows} margin={{ right: 9, top: 8 }}>
-              <XAxis type="number" tickFormatter={axis} /><YAxis type="category" dataKey="name" width={132} interval={0} tick={DifferenceLabel} />
+              <XAxis type="number" tickFormatter={axis} minTickGap={18} tick={{ fill: "var(--text-normal)" }} />
+              <YAxis type="category" dataKey="name" width={axisWidth} interval={0} tick={(props) => DifferenceLabel(props, axisWidth)} />
               <Tooltip formatter={tooltipMoney} /><ReferenceLine x={0} stroke="var(--text-muted)" />
-              <Bar dataKey="delta" name={income ? t("收入差额", "Income change") : t("净支出差额", "Net spending change")}
+              <Bar dataKey="delta" isAnimationActive={false} name={income ? t("收入差额", "Income change") : t("净支出差额", "Net spending change")}
                 shape={(props: BarShapeProps) => (
                   <Rectangle {...props} fill={(rows[props.originalDataIndex]?.delta ?? 0) < 0 ? OUTFLOW : INFLOW} />
                 )} />
             </BarChart>
-          </ResponsiveContainer> : <Empty text={t("暂无可比较的差异。", "No comparable changes.")} />)}
+            </ResponsiveContainer>
+          </div> : <Empty text={t("暂无可比较的差异。", "No comparable changes.")} />)}
         </div>
       </div>
     </section>

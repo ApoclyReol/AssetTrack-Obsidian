@@ -1,3 +1,4 @@
+import type { ProjectRenameQuery, ProjectRenameRequest } from "../types/projectRename";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +18,7 @@ import type {
 } from "../types/configuration";
 import type { RuleApplicationResult } from "../types/month";
 import type {
-  AnnualOverview
+  AnnualOverview, LedgerReportData
 } from "../types/analysis";
 import type {
   CategoryBackfillPreview,
@@ -37,6 +38,7 @@ import type {
   CurrentAsset,
   DebtEdit,
   FixedAsset,
+  MonthDeletionPreview,
   MonthSectionSaveRequest,
   MonthOverview,
   MonthWorkspace
@@ -129,6 +131,11 @@ export class LocalAssetTrackService implements AssetTrackService {
     return this.repository.getMonth(month);
   }
 
+  async ledgerReport(period: string): Promise<LedgerReportData> {
+    this.ready();
+    return this.repository.ledgerReport(period);
+  }
+
   async monthOverview(month: string): Promise<MonthOverview> {
     this.ready();
     return this.repository.monthOverview(month);
@@ -149,12 +156,18 @@ export class LocalAssetTrackService implements AssetTrackService {
     return this.repository.createMonth(month);
   }
 
+  async previewMonthDeletion(month: string): Promise<MonthDeletionPreview> {
+    this.ready();
+    return this.repository.previewMonthDeletion(month);
+  }
+
   async deleteMonth(
     month: string,
-    revision: number
+    revision: number,
+    expectedDebtImpact?: number
   ): Promise<Record<string, unknown>> {
     this.ready();
-    return this.repository.deleteMonth(month, revision);
+    return this.repository.deleteMonth(month, revision, expectedDebtImpact);
   }
 
   async saveMonth(
@@ -284,6 +297,16 @@ export class LocalAssetTrackService implements AssetTrackService {
   ): Promise<CategoryBackfillResult> {
     this.ready();
     return this.repository.applyCategoryBackfill(request);
+  }
+
+  async previewProjectRename(query: ProjectRenameQuery) {
+    this.ready();
+    return this.repository.previewProjectRename(query);
+  }
+
+  async applyProjectRename(request: ProjectRenameRequest) {
+    this.ready();
+    return this.repository.applyProjectRename(request);
   }
 
   async previewProductRename(

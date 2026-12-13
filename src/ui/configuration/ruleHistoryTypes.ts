@@ -1,3 +1,4 @@
+import type { HistoryGroupBy } from "../../types/rules";
 import type { App } from "obsidian";
 import type {
   CategoryDefinition
@@ -41,7 +42,7 @@ export interface RuleHistoryModalOptions {
   initialQuery?: ProductHistoryQuery;
   detailOnly?: boolean;
   detailGroup?: HistoricalProductStat;
-  groupBy?: "product" | "counterparty";
+  groupBy?: HistoryGroupBy;
   confirmAction: (
     title: string,
     message: string,
@@ -51,18 +52,19 @@ export interface RuleHistoryModalOptions {
   onDataChanged: () => void;
   onOpenProductRename?: (group: HistoricalProductStat) => void;
   onOpenCounterpartyRename?: (group: HistoricalProductStat) => void;
-  onGroupBy?: (groupBy: "product" | "counterparty") => void;
+  onGroupBy?: (groupBy: HistoryGroupBy) => void;
 }
 
 export type HistoryBackfillContentProps = Omit<RuleHistoryModalOptions, "app"> & {
   embedded?: boolean;
   hostWindow: Window;
   overview?: boolean;
+  onOpenProjectRename?: (group: HistoricalProductStat) => void;
   hideIssueFilter?: boolean;
   onOpenDetail?: (group: HistoricalProductStat, query: ProductHistoryQuery) => void;
   onCreateRule?: (group: HistoricalProductStat) => void;
   onOpenCounterpartyRename?: (group: HistoricalProductStat) => void;
-  onGroupBy?: (groupBy: "product" | "counterparty") => void;
+  onGroupBy?: (groupBy: HistoryGroupBy) => void;
   onQueryChange?: (query: ProductHistoryQuery) => void;
   onClose?: () => void;
 };

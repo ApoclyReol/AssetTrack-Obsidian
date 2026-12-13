@@ -35,7 +35,7 @@ function keywordIssue(issue: KeywordIssue): string {
 }
 
 export function RuleCreationContent({ categories, rules = [], initial, confirmLabel, sampleRows, loadSampleRows, onConfirm, onClose }:
-  Omit<RuleCreationModalOptions, "app"> & { onClose: () => void }) {
+  Omit<RuleCreationModalOptions, "app"> & { onClose?: () => void }) {
   const [type, setType] = useState(initial.transaction_type);
   const [keyword, setKeyword] = useState(initial.keyword || composeKeyword(initial.product, initial.counterparty ?? ""));
   const [categoryKey, setCategory] = useState(initial.category_key);
@@ -99,7 +99,7 @@ export function RuleCreationContent({ categories, rules = [], initial, confirmLa
     setError("");
     try {
       await onConfirm(candidate);
-      onClose();
+      onClose?.();
     } catch (reason) {
       setError(displayError(reason));
     } finally {
@@ -179,7 +179,7 @@ export function RuleCreationContent({ categories, rules = [], initial, confirmLa
     </p>}
     {error && <p className="asset-track-keyword-conflict" role="alert">{error}</p>}
     <div className="asset-track-rule-create-actions">
-      <button type="button" onClick={onClose} disabled={saving}>{t("取消", "Cancel")}</button>
+      {onClose && <button type="button" onClick={onClose} disabled={saving}>{t("取消", "Cancel")}</button>}
       <button type="button" className="mod-cta" onClick={() => void submit()}
         disabled={saving || !candidate || Boolean(conflictRule)}>
         {confirmLabel ?? t("确认保存规则", "Save rule")}

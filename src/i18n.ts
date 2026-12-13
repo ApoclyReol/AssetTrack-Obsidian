@@ -240,6 +240,8 @@ function structuredErrorText(
       return { chinese: "请选择借入或借出。", english: "Choose borrowed or lent." };
     case "debt.ledger.not_found":
       return { chinese: "找不到这笔借款，或借款不属于当前月份。", english: "The loan could not be found or originated in another month." };
+    case "debt.ledger.payment_not_found":
+      return { chinese: "找不到这笔还款，或它不属于当前月份。", english: "The settlement could not be found in this month." };
     case "debt.ledger.overpayment":
       return { chinese: "金额超过实际未结余额，请核对其他月份的偿还或收回记录。", english: "The amount exceeds the actual outstanding balance. Check settlements in other months." };
     case "debt.ledger.has_history":
@@ -324,6 +326,11 @@ function structuredErrorText(
         chinese: `缺少 ${paramText(params, "month")} 的 revision。`,
         english: `The revision for ${paramText(params, "month")} is missing.`
       };
+    case "history.rename_rule_conflict":
+      return {
+        chinese: "更名会造成匹配规则条件冲突。请先解决冲突，或只修改历史流水。",
+        english: "Renaming would create a matching-rule conflict. Resolve it first or edit historical transactions only."
+      };
     case "history.update_count_mismatch":
       return {
         chinese: "历史修改的更新行数与预览不一致，已回滚。",
@@ -334,6 +341,16 @@ function structuredErrorText(
         chinese: `目标${businessLabel(paramText(params, "field"))}名称不能为空。`,
         english: `The target ${paramText(params, "field")} name cannot be empty.`
       };
+    case "project.name_required":
+      return { chinese: "项目名称不能为空。", english: "The project name cannot be empty." };
+    case "project.not_found":
+      return { chinese: "找不到该项目的流水，请刷新总览。", english: "No entries belong to this project. Reload the overview." };
+    case "project.no_changes":
+      return { chinese: "名称没有变化。", english: "The name did not change." };
+    case "project.month_not_writable":
+      return { chinese: `以下月份不可修改：${paramText(params, "months")}。`, english: `These months cannot be edited: ${paramText(params, "months")}.` };
+    case "project.rule_alias_conflict":
+      return { chinese: "同步规则会使新项目名关联多个分类，请先调整匹配规则。", english: "Updating rules would link the target project to multiple categories. Resolve this in Matching rules first." };
     case "analysis.year_invalid":
       return {
         chinese: `年份必须是 YYYY：${paramText(params, "year")}`,
@@ -388,6 +405,11 @@ function structuredErrorText(
       return {
         chinese: `最多只能有一个草稿月份；请先保存或删除 ${paramText(params, "month")}`,
         english: `Only one draft month is allowed. Save or delete ${paramText(params, "month")} first.`
+      };
+    case "month.debt_dependency":
+      return {
+        chinese: `本月发起的借款仍有其他月份的偿还或收回记录：${paramText(params, "months")}。请先到对应月份处理这些记录。`,
+        english: `Loans from this month still have settlements in ${paramText(params, "months")}. Resolve those records first.`
       };
     case "month.not_found":
       return {

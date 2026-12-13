@@ -82,7 +82,8 @@ describe("Obsidian 1.13 settings boundary", () => {
     expect(source).not.toContain("AssetTrackAccountsPage");
     expect(source).not.toContain("AssetTrackBackupPage");
     expect(source).not.toContain("AI classification (experimental)");
-    expect(source).toContain("this.renderBackupControls(setting.settingEl)");
+    expect(source).toContain("this.renderBackupActions(setting)");
+    expect(source).not.toContain("尚未执行操作");
   });
 
   it("does not enumerate the full vault from plugin settings", () => {

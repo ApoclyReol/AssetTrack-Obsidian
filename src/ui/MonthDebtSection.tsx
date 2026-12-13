@@ -1,11 +1,13 @@
-import type { App } from "obsidian";
+import { Notice, type App } from "obsidian";
 import { useState } from "react";
-import type { DebtEdit, DebtRecord } from "../types/month";
+import type { DebtEdit, DebtRecord, DebtRepayment } from "../types/month";
 import { businessLabel, t } from "../i18n";
 import { money } from "../domain/moneyFormat";
-import { EmptyState, Section } from "./editorPrimitives";
-import { DebtRecordForm, DebtSettlementForm, outstanding, settlementLabel } from "./month/DebtRecordForm";
+import { EmptyState, Section, messageFor } from "./editorPrimitives";
+import { DebtRecordForm, DebtRepaymentEditForm, DebtSettlementForm, outstanding, settlementLabel } from "./month/DebtRecordForm";
 import { LedgerRecordModal } from "./month/LedgerRecordModal";
+import { confirmAction } from "./ConfirmModal";
+import { StaticTableHeader } from "./TablePrimitives";
 
 export function debtSummary(rows: DebtRecord[]): { openAmount: number; paidCount: number } {
   return {
@@ -40,6 +42,24 @@ export function MonthDebtSection({ app, month, rows, onEdit, disabled, hideHeade
       <DebtSettlementForm month={month} row={identified} onEdit={onEdit} onClose={close} />
     ).open();
   };
+  const openRepayment = (row: DebtRecord, repayment: DebtRepayment) => {
+    if (!app || row.id === undefined) return;
+    const identified = { ...row, id: row.id };
+    new LedgerRecordModal(app, t("更正偿还或收回", "Correct settlement"), (close) =>
+      <DebtRepaymentEditForm month={month} row={identified} repayment={repayment} onEdit={onEdit} onClose={close} />
+    ).open();
+  };
+  const clearLegacy = async (id: number) => {
+    if (!app || !await confirmAction(app, t("撤销旧版结清", "Remove legacy settlement"), t(
+      "仅撤销旧版结清状态，已有逐笔记录会保留；借款余额会重新计算。",
+      "Only removes the legacy settlement status. Individual settlements are kept and the loan balance is recalculated."
+    ), t("撤销结清", "Remove settlement"))) return;
+    try {
+      await onEdit({ action: "clear-legacy-settlement", id });
+    } catch (error) {
+      new Notice(messageFor(error));
+    }
+  };
   return <Section title={hideHeader ? undefined : t("借款台账", "Loan ledger")}>
     <div className="asset-track-ledger-toolbar">
       <div className="asset-track-debt-summary">
@@ -54,19 +74,34 @@ export function MonthDebtSection({ app, month, rows, onEdit, disabled, hideHeade
       <button type="button" aria-pressed={!showAll} className={!showAll ? "is-active" : ""} onClick={() => setShowAll(false)}>{t("未结", "Open")}</button>
       <button type="button" aria-pressed={showAll} className={showAll ? "is-active" : ""} onClick={() => setShowAll(true)}>{t("全部", "All")}</button>
     </div>
-    {visible.length ? <div className="asset-track-table-scroll">
-      <table className="asset-track-debt-table">
+    {visible.length ? <div className="asset-track-table-scroll asset-track-ledger-scroll">
+      <table className="asset-track-ledger-table asset-track-ledger-summary asset-track-debt-table" aria-label={t("借款记录", "Loan records")}>
         <thead><tr>{[
           t("日期", "Date"), t("类型", "Type"), t("对方", "Counterparty"), t("说明", "Description"),
           t("本金", "Principal"), t("未结金额", "Outstanding"), t("还款记录", "Settlements"), t("操作", "Actions")
-        ].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        ].map(label => <StaticTableHeader key={label} label={label} />)}</tr></thead>
         <tbody>{visible.map((row, index) => <tr key={row.id ?? index}>
           <td>{row.start_date}</td><td>{businessLabel(row.amount < 0 ? "借出" : "借入")}</td>
-          <td>{row.counterparty}</td><td>{row.description}</td><td>{money(Math.abs(row.amount))}</td>
-          <td>{money(outstanding(row))}</td>
-          <td>{row.repayments?.length ? <details><summary>{row.repayments.length}</summary>
-            {row.repayments.map((entry, entryIndex) => <div key={entryIndex}>{entry.date} · {money(entry.amount)}</div>)}
-          </details> : row.is_paid ? row.paid_date : "—"}</td>
+          <td>{row.counterparty}</td><td>{row.description}</td><td className="asset-track-ledger-number">{money(Math.abs(row.amount))}</td>
+          <td className="asset-track-ledger-number">{money(outstanding(row))}</td>
+          <td>
+            {row.repayments?.length ? <details><summary>{row.repayments.length}</summary>
+              {row.repayments.map((entry) => <div key={entry.id}>
+                {entry.date} · {money(entry.amount)}
+                {app && entry.date.startsWith(`${month}-`) &&
+                  <button type="button" disabled={disabled} onClick={() => openRepayment(row, entry)}>
+                    {t("更正", "Correct")}
+                  </button>}
+              </div>)}
+            </details> : !row.legacy_settlement && "—"}
+            {row.legacy_settlement && <div>
+              {row.paid_date}
+              {app && row.id !== undefined && row.paid_date?.startsWith(`${month}-`) &&
+                <button type="button" disabled={disabled} onClick={() => void clearLegacy(row.id!)}>
+                  {t("撤销旧版结清", "Remove legacy settlement")}
+                </button>}
+            </div>}
+          </td>
           <td><div className="asset-track-ledger-detail-actions">
             {app && row.id !== undefined && !row.is_paid && <button type="button" disabled={disabled}
               onClick={() => openSettlement(row)}>{settlementLabel(row)}</button>}

@@ -1,5 +1,13 @@
 import { t } from "../i18n";
 
+/** A dedicated trailing slot keeps the title at the cell center as sorting changes. */
+export function SortHeaderText({ label, mark }: { label: string; mark?: "↑" | "↓" }) {
+  return <span className="asset-track-sort-header-text">
+    <span className="asset-track-sort-label">{label}</span>
+    <span className="asset-track-sort-mark" aria-hidden="true">{mark}</span>
+  </span>;
+}
+
 export function StaticTableHeader({
   label,
   className = ""
