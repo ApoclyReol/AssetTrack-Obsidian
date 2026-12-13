@@ -31,11 +31,7 @@ export const DEFAULT_SETTINGS: AssetTrackSettings = {
   reconciliationTolerance: 100
 };
 
-const AGENT_SKILLS_REPOSITORY = "https://github.com/ApoclyReol/AssetTrack-Obsidian";
-
-function agentSkillsUrl(version: string): string {
-  return `${AGENT_SKILLS_REPOSITORY}/tree/${encodeURIComponent(version)}/docs/product/skills`;
-}
+const AGENT_SKILLS_URL = "https://github.com/ApoclyReol/AssetTrack-Obsidian/tree/main/docs/product/skills";
 
 const COMMON_CURRENCIES = [
   ["CNY", "人民币", "Chinese yuan"],
@@ -191,7 +187,7 @@ export class AssetTrackSettingTab extends PluginSettingTab {
             setting.controlEl.createEl("a", {
               cls: "external-link",
               text: t("获取 Skills", "Get skills"),
-              attr: { href: agentSkillsUrl(this.plugin.manifest.version), target: "_blank", rel: "noopener noreferrer" }
+              attr: { href: AGENT_SKILLS_URL, target: "_blank", rel: "noopener noreferrer" }
             });
           }
         }]

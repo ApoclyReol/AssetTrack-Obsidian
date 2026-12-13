@@ -6,7 +6,7 @@
 
 - Import one standard monthly CSV, XLSX, or XLS statement. Successful imports are saved immediately, keep a copy of the submitted file, and reject duplicate or overlapping entries. Built-in column mapping, draft batch editing, and physical transaction merging have been retired.
 - Group and review original entries by project. Apply keyword and amount rules to the current month, or review historical category changes and item, counterparty, and project renames before saving.
-- Use the [Agent skills](https://github.com/ApoclyReol/AssetTrack-Obsidian/tree/3.0.0/docs/product/skills) to prepare statements, review and import them, and maintain matching rules. Find the downloads under **Settings → Asset Track → Agent workflows**. Preparing a file does not write to the ledger; imports and rule changes require your approval.
+- Use the [Agent skills](https://github.com/ApoclyReol/AssetTrack-Obsidian/tree/main/docs/product/skills) to prepare statements, review and import them, and maintain matching rules. Find the downloads under **Settings → Asset Track → Agent workflows**. Preparing a file does not write to the ledger; imports and rule changes require your approval.
 - Use the new monthly and annual reports to review spending calendars, representative projects, and item rankings. Drill down to aligned transaction tables; missing records are not treated as zero spending.
 - Manage month-end accounts and loans separately, check repayments and recoveries, and use the simpler currency, backup, restore, and data-directory settings.
 - Upgrade directly from 2.3.5 to database schema 19 and backup format 14. The plugin verifies a pre-upgrade snapshot before migration. Review the [upgrade and rollback guide](https://github.com/ApoclyReol/AssetTrack-Obsidian/blob/3.0.0/docs/product/upgrade-3.md) before upgrading.
@@ -15,7 +15,7 @@
 
 - 每月导入一份标准 CSV、XLSX 或 XLS。成功即入账，可回查提交的文件，并防止重复导入及疑似重叠流水。旧列映射、草稿批量编辑和实际合并流水已停用。
 - 按项目展开并核对原始流水。关键词与金额规则可直接应用到本月；历史分类迁移、商品／对方更名及跨月项目更名可先看影响再确认。
-- 提供三份 [Agent Skills](https://github.com/ApoclyReol/AssetTrack-Obsidian/tree/3.0.0/docs/product/skills)：整理标准月账单、核对并导入、维护分类与匹配规则。可从「设置 → Asset Track → Agent 协作」获取。整理不入账；导入、保存规则和应用到流水都由你确认。
+- 提供三份 [Agent Skills](https://github.com/ApoclyReol/AssetTrack-Obsidian/tree/main/docs/product/skills)：整理标准月账单、核对并导入、维护分类与匹配规则。可从「设置 → Asset Track → Agent 协作」获取。整理不入账；导入、保存规则和应用到流水都由你确认。
 - 新增月度和年度报告书，包括消费日历、代表项目与商品排行。无记录和零支出分别显示，点击可查看对齐后的逐笔流水。
 - 独立维护月末账户和借款，跟踪偿还与收回。设置页简化基础货币、备份、恢复和数据目录的操作。
 - 支持由 2.3.5 直接迁移至 schema 19，完整备份格式为 14。确认升级前后请核对快照和常用规则，详见[升级与回退说明](https://github.com/ApoclyReol/AssetTrack-Obsidian/blob/3.0.0/docs/product/upgrade-3.md)。
